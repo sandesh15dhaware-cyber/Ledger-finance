@@ -1,0 +1,2851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ledger — Personal Finance</title>
+  <meta name="theme-color" content="#D97757" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ledger" />
+
+  <!-- Inline PWA Manifest & Service Worker for Standalone Home Screen Installation -->
+  <script>
+    (function() {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#D97757"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#FAF9F5" font-family="Georgia,serif" font-size="280" font-weight="bold">₹</text></svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
+
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = iconUrl;
+      document.head.appendChild(appleIcon);
+
+      const favicon = document.createElement('link');
+      favicon.rel = 'icon';
+      favicon.type = 'image/svg+xml';
+      favicon.href = iconUrl;
+      document.head.appendChild(favicon);
+
+      const manifest = {
+        name: 'Ledger — Personal Finance',
+        short_name: 'Ledger',
+        description: 'Personal Finance, Debt & EMI Hub, Goals & Cash Flow Journal',
+        start_url: window.location.href.split('#')[0].split('?')[0],
+        scope: './',
+        display: 'standalone',
+        orientation: 'any',
+        background_color: '#FAF9F5',
+        theme_color: '#D97757',
+        icons: [
+          {
+            src: iconUrl,
+            sizes: '192x192 512x512',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+      document.head.appendChild(manifestLink);
+
+      if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+        const swCode = `
+          self.addEventListener('install', (event) => self.skipWaiting());
+          self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', (event) => {
+            event.respondWith(
+              fetch(event.request).catch(() => caches.match(event.request))
+            );
+          });
+        `;
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+      }
+    })();
+  </script>
+
+  <!-- Google Fonts: Newsreader (Editorial Serif) & Inter (Clean Sans) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            alabaster: '#FAF9F5',
+            cream: '#F3F1EA',
+            terracotta: '#D97757',
+            terracottaDark: '#C26344',
+            ink: '#1A1915',
+            mutedInk: '#6B685F',
+            hairline: '#E6E3D8',
+            darkBg: '#161614',
+            darkCard: '#1F1F1C',
+            darkBorder: '#2F2E2A',
+          },
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      background-color: #FAF9F5;
+      color: #1A1915;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .dark body {
+      background-color: #161614;
+      color: #F4F2EC;
+    }
+    .font-editorial {
+      font-family: 'Newsreader', Georgia, serif;
+    }
+    @media (max-width: 640px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D5D1C5; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #3A3934; }
+    .safe-pb {
+      padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="min-h-screen transition-colors duration-200 selection:bg-terracotta/20 pb-24 md:pb-8">
+
+  <!-- Visible Error / Status Toast Banner with Optional Undo Action -->
+  <div id="toastBanner" class="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[92%] px-4 py-3 rounded-2xl shadow-xl border text-sm font-medium flex items-center gap-2.5 transition-all">
+    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+    <span id="toastMessage" class="flex-1 break-words"></span>
+    <button type="button" id="toastUndoBtn" class="hidden px-2.5 py-1 rounded-lg text-xs font-semibold bg-ink text-white dark:bg-white dark:text-ink hover:opacity-90 shrink-0">
+      Undo
+    </button>
+    <button type="button" id="closeToastBtn" class="p-1 opacity-70 hover:opacity-100 shrink-0">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- Compact Mobile-First Sticky Header -->
+  <header class="sticky top-0 z-30 bg-alabaster/95 dark:bg-darkBg/95 backdrop-blur-md border-b border-hairline dark:border-darkBorder">
+    <div class="max-w-6xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2">
+      <!-- Brand + Sync Pill -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-terracotta text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="book-open" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="font-editorial text-xl sm:text-2xl font-semibold tracking-tight">Ledger</h1>
+            <span id="syncBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100/80 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 shrink-0">
+              <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              <span id="syncText">Local</span>
+            </span>
+          </div>
+          <p class="hidden sm:block text-xs text-mutedInk dark:text-neutral-400">Cash Flow, Debt &amp; EMI Hub, Goals &amp; Card Control</p>
+        </div>
+      </div>
+
+      <!-- Actions: Google Auth, Theme Toggle, AI & Data Menu -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <button type="button" id="authBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder hover:border-terracotta/60 transition shadow-2xs">
+          <img id="userAvatar" class="w-4 h-4 rounded-full hidden" alt="" />
+          <i id="authIcon" data-lucide="cloud" class="w-4 h-4 text-mutedInk"></i>
+          <span id="authBtnText" class="max-w-[72px] sm:max-w-none truncate">Sign in</span>
+        </button>
+
+        <button type="button" id="themeToggle" title="Toggle Dark Mode" class="p-2 rounded-xl bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder text-mutedInk hover:text-ink dark:hover:text-white transition">
+          <i data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Data & Export Dropdown -->
+        <div class="relative">
+          <button type="button" id="dataMenuBtn" class="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-terracotta hover:bg-terracottaDark text-white transition shadow-2xs">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span class="hidden xs:inline">AI &amp; Data</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+          </button>
+          <div id="dataMenuDropdown" class="hidden absolute right-0 mt-2 w-60 rounded-2xl bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder shadow-xl py-1.5 z-40 text-sm">
+            <button type="button" id="menuAuditBtn" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="sparkles" class="w-4 h-4 text-terracotta"></i>
+              <span>Gemini Monthly Audit</span>
+            </button>
+            <button type="button" id="openDebtModalMenu" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="landmark" class="w-4 h-4 text-terracotta"></i>
+              <span>Add Loan / EMI Account</span>
+            </button>
+            <button type="button" id="openCardSettingsMenu" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="credit-card" class="w-4 h-4 text-terracotta"></i>
+              <span>Credit Card Cycle Settings</span>
+            </button>
+            <button type="button" id="openGoalModalMenu" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="piggy-bank" class="w-4 h-4 text-terracotta"></i>
+              <span>New Goal / Sinking Fund</span>
+            </button>
+            <div class="my-1 border-t border-hairline dark:border-darkBorder"></div>
+            <button type="button" id="exportCsvBtn" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="download" class="w-4 h-4 text-mutedInk"></i>
+              <span>Export CSV Backup</span>
+            </button>
+            <button type="button" id="loadDemoBtn" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 hover:bg-cream dark:hover:bg-neutral-800">
+              <i data-lucide="database" class="w-4 h-4 text-mutedInk"></i>
+              <span>Load Sample Data</span>
+            </button>
+            <div class="my-1 border-t border-hairline dark:border-darkBorder"></div>
+            <button type="button" id="clearAllBtn" class="w-full px-3.5 py-2.5 text-left flex items-center gap-2.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <span>Clear All Entries</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-6xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 space-y-5 sm:space-y-6">
+
+    <!-- Month Filter & Horizontal Quick Action Strip -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="flex items-center justify-between sm:justify-start gap-2">
+        <div class="inline-flex items-center bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-xl p-1 shadow-2xs">
+          <button type="button" id="prevMonthBtn" class="p-2 rounded-lg hover:bg-cream dark:hover:bg-neutral-800 text-mutedInk active:scale-95 transition">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <div class="px-2.5 flex items-center gap-1.5">
+            <i data-lucide="calendar" class="w-4 h-4 text-terracotta"></i>
+            <input type="month" id="monthPicker" class="bg-transparent text-sm font-medium focus:outline-none cursor-pointer" />
+          </div>
+          <button type="button" id="nextMonthBtn" class="p-2 rounded-lg hover:bg-cream dark:hover:bg-neutral-800 text-mutedInk active:scale-95 transition">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Future Planned Entries Pill -->
+        <button type="button" id="plannedFuturePill" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-indigo-50 text-indigo-900 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 transition shrink-0">
+          <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+          <span id="plannedFuturePillText">0 Planned</span>
+        </button>
+      </div>
+
+      <!-- Horizontal Scrollable Quick Pills on Mobile -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <button type="button" id="addDebtTopBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder hover:border-terracotta transition shadow-2xs shrink-0">
+          <i data-lucide="landmark" class="w-3.5 h-3.5 text-terracotta"></i>
+          <span>+ Loan / EMI</span>
+        </button>
+        <button type="button" id="cardCycleBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder hover:border-terracotta transition shadow-2xs shrink-0">
+          <i data-lucide="credit-card" class="w-3.5 h-3.5 text-terracotta"></i>
+          <span>Card Settings</span>
+        </button>
+        <button type="button" id="auditBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder hover:border-terracotta transition shadow-2xs shrink-0">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-terracotta"></i>
+          <span>Gemini Audit</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 5 Executive KPI Cards -->
+    <section id="section-overview" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+      <!-- Total Debt & Card Liability -->
+      <div class="col-span-2 md:col-span-1 bg-gradient-to-br from-red-500/10 via-white to-white dark:from-red-900/25 dark:via-darkCard dark:to-darkCard border border-red-300/60 dark:border-red-800/50 rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between text-xs text-red-700 dark:text-red-300 font-medium mb-1">
+          <span>Total Debt &amp; Card</span>
+          <i data-lucide="landmark" class="w-4 h-4"></i>
+        </div>
+        <div id="kpiTotalDebt" class="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-ink dark:text-white">₹0</div>
+        <p id="kpiMonthlyEmiSub" class="text-[11px] text-mutedInk dark:text-neutral-400 mt-1 truncate">₹0/mo EMI burden</p>
+      </div>
+
+      <!-- Safe-to-Spend Daily Allowance -->
+      <div class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between text-xs text-terracotta font-medium mb-1">
+          <span>Safe / Day</span>
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+        </div>
+        <div id="kpiSafeDaily" class="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight">₹0</div>
+        <p id="kpiSafeDailySub" class="text-[11px] text-mutedInk dark:text-neutral-400 mt-1 truncate">0 days left</p>
+      </div>
+
+      <!-- Available Free Cash -->
+      <div class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between text-xs text-mutedInk dark:text-neutral-400 mb-1">
+          <span>Available Cash</span>
+          <i data-lucide="wallet" class="w-4 h-4 text-terracotta"></i>
+        </div>
+        <div id="kpiBalance" class="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight">₹0</div>
+        <p id="kpiGoalLockedSub" class="text-[11px] text-mutedInk dark:text-neutral-400 mt-1 truncate">₹0 in goals</p>
+      </div>
+
+      <!-- Monthly Income -->
+      <div class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between text-xs text-mutedInk dark:text-neutral-400 mb-1">
+          <span>Income</span>
+          <i data-lucide="arrow-down-left" class="w-4 h-4 text-emerald-600"></i>
+        </div>
+        <div id="kpiIncome" class="font-editorial text-2xl sm:text-3xl font-semibold text-emerald-700 dark:text-emerald-400 tracking-tight">₹0</div>
+        <p id="kpiIncomeCount" class="text-[11px] text-mutedInk dark:text-neutral-400 mt-1 truncate">0 entries</p>
+      </div>
+
+      <!-- Monthly Expenses -->
+      <div class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-3.5 sm:p-4">
+        <div class="flex items-center justify-between text-xs text-mutedInk dark:text-neutral-400 mb-1">
+          <span>Outflow</span>
+          <span id="savingsBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-cream dark:bg-neutral-800 text-mutedInk">0% Saved</span>
+        </div>
+        <div id="kpiExpense" class="font-editorial text-2xl sm:text-3xl font-semibold text-terracotta tracking-tight">₹0</div>
+        <p id="kpiExpenseCount" class="text-[11px] text-mutedInk dark:text-neutral-400 mt-1 truncate">0 entries</p>
+      </div>
+    </section>
+
+    <!-- Record Entry Form + Charts Grid -->
+    <section id="section-add" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+      <!-- Record Entry Form -->
+      <div class="lg:col-span-5 bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3.5">
+          <h2 class="font-editorial text-xl font-semibold">Record Entry</h2>
+          <div class="inline-flex rounded-xl bg-cream dark:bg-neutral-800 p-1 text-xs font-medium">
+            <button type="button" id="typeExpenseBtn" class="px-3.5 py-1.5 rounded-lg bg-terracotta text-white transition">Expense</button>
+            <button type="button" id="typeIncomeBtn" class="px-3.5 py-1.5 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition">Income</button>
+          </div>
+        </div>
+
+        <form id="entryForm" class="space-y-3.5">
+          <input type="hidden" id="entryType" value="expense" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-mutedInk dark:text-neutral-400 mb-1">Amount (₹)</label>
+              <input type="number" id="entryAmount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00"
+                class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-base sm:text-sm font-semibold focus:outline-none focus:border-terracotta" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-mutedInk dark:text-neutral-400 mb-1">Date</label>
+              <input type="date" id="entryDate" required
+                class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta" />
+            </div>
+          </div>
+
+          <!-- Future Month Notice -->
+          <div id="futureDateHint" class="hidden px-3 py-2 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-900 dark:text-indigo-200 flex items-center gap-2">
+            <i data-lucide="calendar-clock" class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
+            <span id="futureDateHintText">Planned for a future month — hidden from the current month until that month arrives.</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-mutedInk dark:text-neutral-400 mb-1">Category</label>
+              <select id="entryCategory"
+                class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-mutedInk dark:text-neutral-400 mb-1">Payment Mode</label>
+              <select id="entryMode"
+                class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta">
+                <option value="UPI / Bank">UPI / Bank</option>
+                <option value="Credit Card">Credit Card</option>
+                <option value="Debit Card">Debit Card</option>
+                <option value="Cash">Cash</option>
+                <option value="Auto-Debit / SIP">Auto-Debit / SIP</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Smart Helper Hint when Credit Card Payment is selected -->
+          <div id="cardPaymentHint" class="hidden px-3 py-2 rounded-xl bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+            <span>Paying off your card bill uses <strong>UPI / Bank</strong> mode to reduce your Unsettled Card Balance.</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-mutedInk dark:text-neutral-400 mb-1">Note (Optional)</label>
+            <input type="text" id="entryNote" placeholder="e.g., Grocery run, Rent, Index SIP..."
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta" />
+          </div>
+
+          <!-- Recurring Toggle Box -->
+          <label class="flex items-center justify-between p-3 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder cursor-pointer select-none">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="repeat" class="w-4 h-4 text-terracotta shrink-0"></i>
+              <div>
+                <span class="block text-xs font-medium">Repeat monthly (Recurring)</span>
+                <span class="block text-[11px] text-mutedInk dark:text-neutral-400">Starts on chosen date &amp; repeats monthly</span>
+              </div>
+            </div>
+            <input type="checkbox" id="entryRecurring" class="w-5 h-5 accent-[#D97757] rounded cursor-pointer" />
+          </label>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-terracotta hover:bg-terracottaDark active:scale-[0.99] text-white text-sm font-semibold transition flex items-center justify-center gap-2 shadow-xs">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span id="submitEntryBtnText">Add Transaction</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Expense Mix Doughnut -->
+      <div class="lg:col-span-3 bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-editorial text-lg font-semibold">Expense Mix</h2>
+          <span class="text-[11px] text-mutedInk">Selected Month</span>
+        </div>
+        <div class="relative flex-1 min-h-[210px] flex items-center justify-center">
+          <canvas id="expenseMixChart"></canvas>
+          <p id="noExpenseMsg" class="hidden text-xs text-mutedInk text-center">No expenses recorded for this month.</p>
+        </div>
+      </div>
+
+      <!-- 6-Month Cash Flow Bar Chart -->
+      <div class="lg:col-span-4 bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-editorial text-lg font-semibold">6-Month Cash Flow</h2>
+          <span class="text-[11px] text-mutedInk">Income vs Outflow</span>
+        </div>
+        <div class="relative flex-1 min-h-[210px]">
+          <canvas id="cashFlowChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transaction Journal -->
+    <section id="section-journal" class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="font-editorial text-xl font-semibold">Transaction Journal</h2>
+            <span id="monthModeBadge" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-cream dark:bg-neutral-800 text-mutedInk">Current Month</span>
+          </div>
+          <p id="journalSubtitle" class="text-xs text-mutedInk dark:text-neutral-400">Showing entries strictly for selected month</p>
+        </div>
+        <div class="grid grid-cols-1 sm:flex items-center gap-2">
+          <input type="text" id="searchInput" placeholder="Search note or category..."
+            class="w-full sm:w-48 px-3 py-2 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-xs focus:outline-none focus:border-terracotta" />
+          <select id="filterType" class="w-full sm:w-auto px-3 py-2 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-xs focus:outline-none">
+            <option value="all">Selected Month (All)</option>
+            <option value="expense">Expenses Only</option>
+            <option value="income">Income Only</option>
+            <option value="card">Credit Card Only</option>
+            <option value="emi">Loan &amp; EMI Payments</option>
+            <option value="planned">All Planned (Future Months)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Mobile Card Feed -->
+      <div id="mobileTransactionsList" class="md:hidden space-y-2.5"></div>
+
+      <!-- Desktop Table -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-hairline dark:border-darkBorder text-[11px] uppercase tracking-wider text-mutedInk">
+              <th class="py-2.5 px-3">Date</th>
+              <th class="py-2.5 px-3">Category</th>
+              <th class="py-2.5 px-3">Note</th>
+              <th class="py-2.5 px-3">Mode</th>
+              <th class="py-2.5 px-3 text-right">Amount</th>
+              <th class="py-2.5 px-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody" class="divide-y divide-hairline dark:divide-darkBorder text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- UNIFIED DEBT, EMI & CREDIT CARD LIABILITY HUB -->
+    <section id="section-debt" class="bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div>
+          <h2 class="font-editorial text-xl font-semibold">Debt, Loan EMIs &amp; Credit Card Hub</h2>
+          <p id="debtHubSubtitle" class="text-xs text-mutedInk dark:text-neutral-400">All active loans, EMIs, and credit card balances consolidated in one place</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="editCardCycleBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-cream dark:bg-neutral-800 hover:bg-terracotta hover:text-white transition">
+            <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+            <span>Card Cycle</span>
+          </button>
+          <button type="button" id="addDebtBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-terracotta text-white hover:bg-terracottaDark transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Add Loan / EMI</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 Debt Summary Strip Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder">
+          <span class="text-[11px] uppercase tracking-wider text-mutedInk">Total Debt Outstanding</span>
+          <div id="hubTotalOutstanding" class="font-editorial text-2xl font-semibold text-red-600 dark:text-red-400 mt-0.5">₹0</div>
+          <span id="hubDebtBreakdownText" class="text-[11px] text-mutedInk dark:text-neutral-400">₹0 loans + ₹0 card</span>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder">
+          <span class="text-[11px] uppercase tracking-wider text-mutedInk">Monthly EMI &amp; Card Due</span>
+          <div id="hubMonthlyObligation" class="font-editorial text-2xl font-semibold text-ink dark:text-white mt-0.5">₹0</div>
+          <span id="hubDebtToIncomeText" class="text-[11px] text-mutedInk dark:text-neutral-400">0% of monthly income</span>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder">
+          <span class="text-[11px] uppercase tracking-wider text-mutedInk">Next Upcoming Due</span>
+          <div id="hubNextDueTitle" class="font-editorial text-xl font-semibold text-terracotta mt-0.5 truncate">No active dues</div>
+          <span id="hubNextDueSub" class="text-[11px] text-mutedInk dark:text-neutral-400">--</span>
+        </div>
+      </div>
+
+      <!-- Cards & Loans Grid -->
+      <div id="debtCardsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    </section>
+
+    <!-- Goal & Sinking-Fund Buckets + Recurring Bills Row -->
+    <section id="section-goals" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+      <!-- Goal & Sinking-Fund Buckets -->
+      <div class="lg:col-span-7 bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-editorial text-xl font-semibold">Goals &amp; Sinking-Fund Buckets</h2>
+              <p class="text-xs text-mutedInk dark:text-neutral-400">Earmark savings for emergencies, insurance &amp; milestones</p>
+            </div>
+            <button type="button" id="addGoalBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-terracotta text-white hover:bg-terracottaDark transition shrink-0">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Add Bucket</span>
+            </button>
+          </div>
+
+          <div id="goalsGridContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[280px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="pt-3 mt-3 border-t border-hairline dark:border-darkBorder flex items-center justify-between text-[11px] text-mutedInk dark:text-neutral-400">
+          <span>Separated from Available Cash.</span>
+          <span id="goalsTotalFooter" class="font-semibold text-ink dark:text-neutral-200">Saved: ₹0</span>
+        </div>
+      </div>
+
+      <!-- Recurring Commitments Card -->
+      <div class="lg:col-span-5 bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="font-editorial text-xl font-semibold">Recurring Bills &amp; SIPs</h2>
+              <p class="text-xs text-mutedInk dark:text-neutral-400">Fixed monthly inflows &amp; commitments</p>
+            </div>
+            <button type="button" id="postAllRecurringBtn" title="Log all active recurring items into selected month" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-terracotta/10 text-terracotta hover:bg-terracotta hover:text-white transition shrink-0">
+              <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+              <span>Log Due</span>
+            </button>
+          </div>
+
+          <div id="recurringListContainer" class="space-y-2.5 max-h-[280px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="pt-3 mt-3 border-t border-hairline dark:border-darkBorder flex items-center justify-between text-xs text-mutedInk dark:text-neutral-400">
+          <span>Tick "Repeat monthly" when adding.</span>
+          <span id="recurringNetImpact" class="font-semibold text-ink dark:text-neutral-200">Fixed Net: ₹0/mo</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Quick-Jump Navigation Bar -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-darkCard/95 backdrop-blur-md border-t border-hairline dark:border-darkBorder safe-pb px-2 pt-1.5">
+    <div class="grid grid-cols-5 gap-1 text-[10px] font-medium text-mutedInk dark:text-neutral-400">
+      <button type="button" data-jump="section-overview" class="flex flex-col items-center justify-center py-1 rounded-xl hover:text-terracotta active:bg-cream dark:active:bg-neutral-800 transition">
+        <i data-lucide="layout-dashboard" class="w-4 h-4 mb-0.5 text-terracotta"></i>
+        <span>Overview</span>
+      </button>
+      <button type="button" data-jump="section-add" class="flex flex-col items-center justify-center py-1 rounded-xl hover:text-terracotta active:bg-cream dark:active:bg-neutral-800 transition">
+        <i data-lucide="plus-circle" class="w-4 h-4 mb-0.5 text-terracotta"></i>
+        <span>+ Entry</span>
+      </button>
+      <button type="button" data-jump="section-journal" class="flex flex-col items-center justify-center py-1 rounded-xl hover:text-terracotta active:bg-cream dark:active:bg-neutral-800 transition">
+        <i data-lucide="list-ordered" class="w-4 h-4 mb-0.5 text-terracotta"></i>
+        <span>Journal</span>
+      </button>
+      <button type="button" data-jump="section-debt" class="flex flex-col items-center justify-center py-1 rounded-xl hover:text-terracotta active:bg-cream dark:active:bg-neutral-800 transition">
+        <i data-lucide="landmark" class="w-4 h-4 mb-0.5 text-terracotta"></i>
+        <span>Debt/Card</span>
+      </button>
+      <button type="button" data-jump="section-goals" class="flex flex-col items-center justify-center py-1 rounded-xl hover:text-terracotta active:bg-cream dark:active:bg-neutral-800 transition">
+        <i data-lucide="piggy-bank" class="w-4 h-4 mb-0.5 text-terracotta"></i>
+        <span>Goals</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- UNIVERSAL CONFIRMATION POPUP MODAL (Prevents Accidental Deletions & Unintended Edits) -->
+  <div id="confirmActionModal" class="fixed inset-0 z-[60] hidden bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-start gap-3">
+        <div id="confirmIconBox" class="w-10 h-10 rounded-xl bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 flex items-center justify-center shrink-0">
+          <i id="confirmIcon" data-lucide="shield-alert" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h3 id="confirmTitle" class="font-editorial text-xl font-semibold text-ink dark:text-white">Confirm Change</h3>
+          <p id="confirmMessage" class="text-xs sm:text-sm text-mutedInk dark:text-neutral-300 mt-1 leading-relaxed">Are you sure you want to proceed with this change?</p>
+        </div>
+      </div>
+
+      <div id="confirmDetailsBox" class="hidden p-3 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-xs text-ink dark:text-neutral-200 space-y-1"></div>
+
+      <div class="pt-2 grid grid-cols-2 gap-2.5 border-t border-hairline dark:border-darkBorder">
+        <button type="button" id="confirmCancelBtn" class="py-2.5 px-4 rounded-xl bg-cream dark:bg-neutral-800 text-ink dark:text-neutral-200 text-xs sm:text-sm font-semibold hover:opacity-90 transition">
+          No, Keep As Is
+        </button>
+        <button type="button" id="confirmProceedBtn" class="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition shadow-xs">
+          Yes, Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Transaction Modal -->
+  <div id="editEntryModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="pencil" class="w-5 h-5 text-terracotta"></i>
+          <h3 class="font-editorial text-xl font-semibold">Edit Transaction</h3>
+        </div>
+        <button type="button" id="closeEditEntryModal" class="p-1.5 rounded-lg text-mutedInk hover:text-ink">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="editEntryForm" class="space-y-3.5 text-xs">
+        <input type="hidden" id="editEntryId" />
+
+        <div class="inline-flex rounded-xl bg-cream dark:bg-neutral-800 p-1 font-medium w-full">
+          <button type="button" id="editTypeExpenseBtn" class="flex-1 py-2 rounded-lg bg-terracotta text-white transition">Expense</button>
+          <button type="button" id="editTypeIncomeBtn" class="flex-1 py-2 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition">Income</button>
+        </div>
+        <input type="hidden" id="editEntryType" value="expense" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-mutedInk dark:text-neutral-400 mb-1">Amount (₹)</label>
+            <input type="number" id="editEntryAmount" inputmode="decimal" step="0.01" min="0.01" required
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium text-mutedInk dark:text-neutral-400 mb-1">Date</label>
+            <input type="date" id="editEntryDate" required
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-mutedInk dark:text-neutral-400 mb-1">Category</label>
+            <select id="editEntryCategory"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta"></select>
+          </div>
+          <div>
+            <label class="block font-medium text-mutedInk dark:text-neutral-400 mb-1">Payment Mode</label>
+            <select id="editEntryMode"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta">
+              <option value="UPI / Bank">UPI / Bank</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Debit Card">Debit Card</option>
+              <option value="Cash">Cash</option>
+              <option value="Auto-Debit / SIP">Auto-Debit / SIP</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-medium text-mutedInk dark:text-neutral-400 mb-1">Note (Optional)</label>
+          <input type="text" id="editEntryNote" placeholder="e.g., Apartment rent, Index SIP, Grocery run..."
+            class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder text-sm focus:outline-none focus:border-terracotta" />
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-hairline dark:border-darkBorder">
+          <button type="button" id="cancelEditEntryBtn" class="px-4 py-2.5 rounded-xl bg-cream dark:bg-neutral-800 text-xs font-medium">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs font-semibold">
+            Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add / Edit Loan / EMI Account Modal -->
+  <div id="debtModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="landmark" class="w-5 h-5 text-terracotta"></i>
+          <h3 id="debtModalTitle" class="font-editorial text-xl font-semibold">Add Loan / EMI Account</h3>
+        </div>
+        <button type="button" id="closeDebtModal" class="p-1.5 rounded-lg text-mutedInk hover:text-ink">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input type="hidden" id="editDebtIdInput" value="" />
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium mb-1">Loan / EMI Name</label>
+            <input type="text" id="debtNameInput" placeholder="e.g., Personal Loan, Car EMI"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Loan Type</label>
+            <select id="debtTypeInput" class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta">
+              <option value="Personal Loan">Personal Loan</option>
+              <option value="Home Loan">Home Loan</option>
+              <option value="Auto / Bike Loan">Auto / Bike Loan</option>
+              <option value="Card EMI / No-Cost EMI">Card EMI / No-Cost EMI</option>
+              <option value="Consumer / BNPL">Consumer / BNPL</option>
+              <option value="Other Debt">Other Debt</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium mb-1">Total Loan Principal (₹)</label>
+            <input type="number" id="debtTotalInput" inputmode="decimal" min="100" step="500" placeholder="300000"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Remaining Balance (₹)</label>
+            <input type="number" id="debtRemainingInput" inputmode="decimal" min="0" step="500" placeholder="180000"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block font-medium mb-1">Monthly EMI (₹)</label>
+            <input type="number" id="debtEmiInput" inputmode="decimal" min="0" step="100" placeholder="12500"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Due Day (1–28)</label>
+            <input type="number" id="debtDueDayInput" inputmode="numeric" min="1" max="28" value="5"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Months Left</label>
+            <input type="number" id="debtMonthsLeftInput" inputmode="numeric" min="0" max="360" placeholder="15"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+      </div>
+      <div class="pt-2 flex justify-end border-t border-hairline dark:border-darkBorder">
+        <button type="button" id="saveNewDebtBtn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs font-semibold">
+          Save Loan / EMI
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credit Card Billing-Cycle Settings Modal -->
+  <div id="cardModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="credit-card" class="w-5 h-5 text-terracotta"></i>
+          <h3 class="font-editorial text-xl font-semibold">Credit Card Settings</h3>
+        </div>
+        <button type="button" id="closeCardModal" class="p-1.5 rounded-lg text-mutedInk hover:text-ink">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-mutedInk dark:text-neutral-400">Set your card's existing statement debt, statement generation day, payment due day, and total credit limit.</p>
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium mb-1">Card Name</label>
+            <input type="text" id="ccNameInput" placeholder="e.g., Axis Credit Card"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Opening / Existing Debt (₹)</label>
+            <input type="number" id="ccOpeningBalanceInput" inputmode="decimal" min="0" step="100" value="0" placeholder="0"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder font-semibold focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium mb-1">Statement Day (1–28)</label>
+            <input type="number" id="ccStatementDayInput" inputmode="numeric" min="1" max="28" value="15"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Payment Due Day (1–28)</label>
+            <input type="number" id="ccDueDayInput" inputmode="numeric" min="1" max="28" value="5"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Total Credit Limit (₹)</label>
+          <input type="number" id="ccLimitInput" inputmode="decimal" min="1000" step="1000" value="100000"
+            class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+        </div>
+      </div>
+      <div class="pt-2 flex justify-end gap-2 border-t border-hairline dark:border-darkBorder">
+        <button type="button" id="saveCardSettingsBtn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs font-semibold">
+          Save Card Settings
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Goal / Sinking-Fund Bucket Modal -->
+  <div id="goalModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="piggy-bank" class="w-5 h-5 text-terracotta"></i>
+          <h3 class="font-editorial text-xl font-semibold">New Goal / Sinking Fund</h3>
+        </div>
+        <button type="button" id="closeGoalModal" class="p-1.5 rounded-lg text-mutedInk hover:text-ink">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-medium mb-1">Goal / Bucket Name</label>
+          <input type="text" id="goalNameInput" placeholder="e.g., Emergency Fund, Annual Insurance, Debt Prepayment"
+            class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium mb-1">Target Amount (₹)</label>
+            <input type="number" id="goalTargetInput" inputmode="decimal" min="100" step="500" placeholder="100000"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Already Saved (₹)</label>
+            <input type="number" id="goalSavedInput" inputmode="decimal" min="0" step="500" value="0"
+              class="w-full px-3 py-2.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder focus:outline-none focus:border-terracotta" />
+          </div>
+        </div>
+      </div>
+      <div class="pt-2 flex justify-end border-t border-hairline dark:border-darkBorder">
+        <button type="button" id="saveNewGoalBtn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs font-semibold">
+          Create Bucket
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini AI Financial Briefing Modal -->
+  <div id="auditModal" class="fixed inset-0 z-50 hidden bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-darkCard border-t sm:border border-hairline dark:border-darkBorder rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto safe-pb">
+      <div class="w-10 h-1 rounded-full bg-hairline dark:bg-darkBorder mx-auto sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-5 h-5 text-terracotta"></i>
+          <h3 class="font-editorial text-xl font-semibold">Monthly Financial Briefing</h3>
+        </div>
+        <button type="button" id="closeAuditModal" class="p-1.5 rounded-lg text-mutedInk hover:text-ink">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="auditContent" class="text-sm leading-relaxed space-y-3 text-ink/90 dark:text-neutral-200"></div>
+      <div class="pt-2 flex justify-end">
+        <button type="button" id="copyAuditBtn" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs font-semibold">
+          Copy Summary for Gemini
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Modular SDK + Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // Exact Firebase Web App configuration (ledger-finance-68de5)
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyD5eMtRQ-b9_MxoBSXcsEmNivkBCk4QO28",
+      authDomain: "ledger-finance-68de5.firebaseapp.com",
+      projectId: "ledger-finance-68de5",
+      storageBucket: "ledger-finance-68de5.firebasestorage.app",
+      messagingSenderId: "493497729940",
+      appId: "1:493497729940:web:21b0d9c79484d4cb588581"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    // Universal Confirmation Dialog Helper (Prevents Accidental Deletions & Unintended Edits)
+    let pendingConfirmResolve = null;
+    const confirmModal = document.getElementById('confirmActionModal');
+    const confirmTitleEl = document.getElementById('confirmTitle');
+    const confirmMessageEl = document.getElementById('confirmMessage');
+    const confirmDetailsEl = document.getElementById('confirmDetailsBox');
+    const confirmProceedBtn = document.getElementById('confirmProceedBtn');
+    const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+    const confirmIconBox = document.getElementById('confirmIconBox');
+
+    function askConfirmation({
+      title = 'Confirm Change',
+      message = 'Are you sure you want to proceed?',
+      details = '',
+      confirmText = 'Yes, Confirm',
+      danger = true
+    }) {
+      return new Promise((resolve) => {
+        pendingConfirmResolve = resolve;
+        confirmTitleEl.textContent = title;
+        confirmMessageEl.textContent = message;
+        confirmProceedBtn.textContent = confirmText;
+
+        if (details) {
+          confirmDetailsEl.innerHTML = details;
+          confirmDetailsEl.classList.remove('hidden');
+        } else {
+          confirmDetailsEl.innerHTML = '';
+          confirmDetailsEl.classList.add('hidden');
+        }
+
+        if (danger) {
+          confirmIconBox.className = 'w-10 h-10 rounded-xl bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 flex items-center justify-center shrink-0';
+          confirmProceedBtn.className = 'py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition shadow-xs';
+        } else {
+          confirmIconBox.className = 'w-10 h-10 rounded-xl bg-terracotta/15 text-terracotta flex items-center justify-center shrink-0';
+          confirmProceedBtn.className = 'py-2.5 px-4 rounded-xl bg-terracotta hover:bg-terracottaDark text-white text-xs sm:text-sm font-semibold transition shadow-xs';
+        }
+
+        confirmModal.classList.remove('hidden');
+        lucide.createIcons();
+      });
+    }
+
+    function resolveConfirmation(answer) {
+      confirmModal.classList.add('hidden');
+      if (pendingConfirmResolve) {
+        const fn = pendingConfirmResolve;
+        pendingConfirmResolve = null;
+        fn(answer);
+      }
+    }
+
+    confirmProceedBtn.addEventListener('click', () => resolveConfirmation(true));
+    confirmCancelBtn.addEventListener('click', () => resolveConfirmation(false));
+
+    // Toast + Undo Support for Deleted Entries
+    let lastDeletedSnapshot = null;
+    let toastTimeoutId = null;
+
+    function showToast(message, isError = true, allowUndo = false) {
+      const banner = document.getElementById('toastBanner');
+      const msgEl = document.getElementById('toastMessage');
+      const undoBtn = document.getElementById('toastUndoBtn');
+
+      if (toastTimeoutId) clearTimeout(toastTimeoutId);
+      msgEl.textContent = message;
+
+      if (allowUndo && lastDeletedSnapshot) {
+        undoBtn.classList.remove('hidden');
+      } else {
+        undoBtn.classList.add('hidden');
+      }
+
+      banner.className = `fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] px-4 py-3 rounded-2xl shadow-xl border text-sm font-medium flex items-center gap-2.5 transition-all ${
+        isError
+          ? 'bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
+          : 'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+      }`;
+      banner.classList.remove('hidden');
+      lucide.createIcons();
+      if (!isError) {
+        toastTimeoutId = setTimeout(() => {
+          banner.classList.add('hidden');
+          undoBtn.classList.add('hidden');
+        }, allowUndo ? 6000 : 4000);
+      }
+    }
+
+    document.getElementById('toastUndoBtn').addEventListener('click', async () => {
+      if (!lastDeletedSnapshot) return;
+      entries.splice(lastDeletedSnapshot.index, 0, lastDeletedSnapshot.entry);
+      if (lastDeletedSnapshot.dismissKey) {
+        dismissedRecurring = dismissedRecurring.filter(k => k !== lastDeletedSnapshot.dismissKey);
+      }
+      lastDeletedSnapshot = null;
+      document.getElementById('toastBanner').classList.add('hidden');
+      await persistState();
+      showToast('Deleted entry restored.', false, false);
+    });
+
+    document.getElementById('closeToastBtn').addEventListener('click', () => {
+      document.getElementById('toastBanner').classList.add('hidden');
+    });
+
+    // Mobile Bottom Navigation Smooth Jump
+    document.querySelectorAll('nav [data-jump]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-jump');
+        const el = document.getElementById(targetId);
+        if (!el) return;
+        const headerOffset = 68;
+        const y = el.getBoundingClientRect().top + window.pageYOffset - headerOffset;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+        if (targetId === 'section-add') {
+          setTimeout(() => document.getElementById('entryAmount')?.focus(), 350);
+        }
+      });
+    });
+
+    const CATEGORIES = {
+      expense: [
+        'Housing & Rent',
+        'Loan / EMI Payment',
+        'Credit Card Payment',
+        'Groceries & Dining',
+        'Investments & SIP',
+        'Utilities & Bills',
+        'Transport & Fuel',
+        'Health & Fitness',
+        'Shopping & Personal',
+        'Business & Ops',
+        'Other Expense'
+      ],
+      income: [
+        'Salary / Retainer',
+        'Commission & Incentives',
+        'Business / Freelance',
+        'Dividends & Returns',
+        'Other Income'
+      ]
+    };
+
+    const DEFAULT_CARD_CONFIG = {
+      cardName: 'Primary Credit Card',
+      openingBalance: 0,
+      statementDay: 15,
+      dueDay: 5,
+      creditLimit: 100000
+    };
+
+    const CHART_COLORS = [
+      '#D97757', '#2E6F5E', '#D49A3A', '#5B7C99',
+      '#9B6A83', '#7D8C5C', '#C45D47', '#4B6478', '#8F8A7E', '#6D597A', '#A67B5B'
+    ];
+
+    const LOCAL_KEY = 'ledger_finance_state_v4';
+    let entries = [];
+    let recurringTemplates = [];
+    let dismissedRecurring = [];
+    let goals = [];
+    let debts = [];
+    let cardConfig = { ...DEFAULT_CARD_CONFIG };
+    let currentUser = null;
+    let unsubscribeFirestore = null;
+    let mixChart = null;
+    let flowChart = null;
+
+    const getLocalTodayISO = () => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    };
+
+    const getCurrentYM = () => getLocalTodayISO().slice(0, 7);
+
+    const formatINR = (num) => {
+      const val = Number(num) || 0;
+      return '₹' + val.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    };
+
+    function getSampleData() {
+      const ym = getCurrentYM();
+      return {
+        entries: [
+          { id: '1', type: 'income', amount: 95000, date: `${ym}-01`, category: 'Salary / Retainer', mode: 'UPI / Bank', note: 'Monthly payout', recurringId: 'rec-1' },
+          { id: '2', type: 'expense', amount: 18500, date: `${ym}-03`, category: 'Housing & Rent', mode: 'UPI / Bank', note: 'Apartment rent', recurringId: 'rec-2' },
+          { id: '3', type: 'expense', amount: 15000, date: `${ym}-05`, category: 'Investments & SIP', mode: 'Auto-Debit / SIP', note: 'Index & Flexi-cap SIP', recurringId: 'rec-3' },
+          { id: '4', type: 'expense', amount: 6200, date: `${ym}-08`, category: 'Groceries & Dining', mode: 'Credit Card', note: 'Weekly groceries & dinner' },
+          { id: '5', type: 'expense', amount: 3400, date: `${ym}-10`, category: 'Utilities & Bills', mode: 'UPI / Bank', note: 'Electricity, fiber & mobile', recurringId: 'rec-4' },
+          { id: '6', type: 'expense', amount: 4800, date: `${ym}-12`, category: 'Transport & Fuel', mode: 'Credit Card', note: 'Fuel & highway toll' },
+          { id: '7', type: 'income', amount: 14500, date: `${ym}-12`, category: 'Commission & Incentives', mode: 'UPI / Bank', note: 'Closing bonus' }
+        ],
+        recurringTemplates: [
+          { id: 'rec-1', type: 'income', amount: 95000, dayOfMonth: 1, startMonth: ym, category: 'Salary / Retainer', mode: 'UPI / Bank', note: 'Monthly payout', active: true },
+          { id: 'rec-2', type: 'expense', amount: 18500, dayOfMonth: 3, startMonth: ym, category: 'Housing & Rent', mode: 'UPI / Bank', note: 'Apartment rent', active: true },
+          { id: 'rec-3', type: 'expense', amount: 15000, dayOfMonth: 5, startMonth: ym, category: 'Investments & SIP', mode: 'Auto-Debit / SIP', note: 'Index & Flexi-cap SIP', active: true },
+          { id: 'rec-4', type: 'expense', amount: 3400, dayOfMonth: 10, startMonth: ym, category: 'Utilities & Bills', mode: 'UPI / Bank', note: 'Electricity, fiber & mobile', active: true }
+        ],
+        goals: [
+          { id: 'goal-1', name: 'Emergency Reserve (6 Mo)', target: 250000, saved: 85000 },
+          { id: 'goal-2', name: 'Annual Insurance & Tax Sinking Fund', target: 60000, saved: 24000 }
+        ],
+        debts: [
+          { id: 'debt-1', name: 'HDFC Personal Loan', loanType: 'Personal Loan', totalPrincipal: 300000, remainingBalance: 165000, emiAmount: 11200, dueDay: 7, monthsLeft: 16 },
+          { id: 'debt-2', name: 'Two-Wheeler / Consumer EMI', loanType: 'Auto / Bike Loan', totalPrincipal: 120000, remainingBalance: 42000, emiAmount: 4800, dueDay: 12, monthsLeft: 9 }
+        ],
+        cardConfig: { ...DEFAULT_CARD_CONFIG }
+      };
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_KEY) || localStorage.getItem('ledger_finance_state_v3') || localStorage.getItem('ledger_finance_state_v2');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+          recurringTemplates = Array.isArray(parsed.recurringTemplates) ? parsed.recurringTemplates : [];
+          dismissedRecurring = Array.isArray(parsed.dismissedRecurring) ? parsed.dismissedRecurring : [];
+          goals = Array.isArray(parsed.goals) ? parsed.goals : [];
+          debts = Array.isArray(parsed.debts) ? parsed.debts : [];
+          cardConfig = parsed.cardConfig ? { ...DEFAULT_CARD_CONFIG, ...parsed.cardConfig } : { ...DEFAULT_CARD_CONFIG };
+          return;
+        }
+      } catch (e) {}
+      const sample = getSampleData();
+      entries = sample.entries;
+      recurringTemplates = sample.recurringTemplates;
+      goals = sample.goals;
+      debts = sample.debts;
+      cardConfig = sample.cardConfig;
+      saveLocalState();
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem(LOCAL_KEY, JSON.stringify({
+          entries,
+          recurringTemplates,
+          dismissedRecurring,
+          goals,
+          debts,
+          cardConfig
+        }));
+      } catch (e) {}
+    }
+
+    async function persistState() {
+      saveLocalState();
+      renderAll();
+      if (currentUser) {
+        try {
+          await setDoc(doc(db, 'users', currentUser.uid), {
+            entries,
+            recurringTemplates,
+            dismissedRecurring,
+            goals,
+            debts,
+            cardConfig,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        } catch (err) {
+          showToast(`Cloud sync write error: ${err.message}`);
+        }
+      }
+    }
+
+    function applyRecurringForMonth(ym, forceAll = false) {
+      if (!recurringTemplates.length) return 0;
+      const [year, month] = ym.split('-').map(Number);
+      const maxDay = new Date(year, month, 0).getDate();
+      const now = new Date();
+      const currentYM = getCurrentYM();
+      const todayDay = now.getDate();
+
+      let addedCount = 0;
+      recurringTemplates.forEach(tpl => {
+        if (!tpl.active) return;
+        if (tpl.startMonth && ym < tpl.startMonth) return;
+
+        const dismissKey = `${tpl.id}_${ym}`;
+        if (!forceAll && dismissedRecurring.includes(dismissKey)) return;
+        const alreadyLogged = entries.some(e => e.recurringId === tpl.id && e.date.startsWith(ym));
+        if (alreadyLogged) return;
+
+        const isPastMonth = ym < currentYM;
+        const isCurrentMonthDue = (ym === currentYM && tpl.dayOfMonth <= todayDay);
+        if (forceAll || isPastMonth || isCurrentMonthDue) {
+          const clampedDay = Math.min(tpl.dayOfMonth, maxDay);
+          const dateStr = `${ym}-${String(clampedDay).padStart(2, '0')}`;
+          entries.unshift({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: tpl.type,
+            amount: tpl.amount,
+            date: dateStr,
+            category: tpl.category,
+            mode: tpl.mode,
+            note: tpl.note || 'Recurring entry',
+            recurringId: tpl.id
+          });
+          addedCount++;
+        }
+      });
+      return addedCount;
+    }
+
+    // Auth UI
+    function updateSyncUI(user) {
+      const badge = document.getElementById('syncBadge');
+      const dot = document.getElementById('syncDot');
+      const text = document.getElementById('syncText');
+      const authBtnText = document.getElementById('authBtnText');
+      const avatar = document.getElementById('userAvatar');
+      const authIcon = document.getElementById('authIcon');
+
+      if (user) {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100/90 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 shrink-0';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+        text.textContent = 'Synced';
+        authBtnText.textContent = user.displayName ? user.displayName.split(' ')[0] : 'Sign Out';
+        if (user.photoURL) {
+          avatar.src = user.photoURL;
+          avatar.classList.remove('hidden');
+          authIcon.classList.add('hidden');
+        }
+      } else {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100/80 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200 border border-amber-200/80 dark:border-amber-800/50 shrink-0';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500';
+        text.textContent = 'Local';
+        authBtnText.textContent = 'Sign in';
+        avatar.classList.add('hidden');
+        authIcon.classList.remove('hidden');
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      updateSyncUI(user);
+
+      if (unsubscribeFirestore) {
+        unsubscribeFirestore();
+        unsubscribeFirestore = null;
+      }
+
+      if (user) {
+        const userDocRef = doc(db, 'users', user.uid);
+        unsubscribeFirestore = onSnapshot(userDocRef, async (snap) => {
+          if (snap.exists() && Array.isArray(snap.data().entries)) {
+            const data = snap.data();
+            entries = data.entries;
+            if (Array.isArray(data.recurringTemplates)) recurringTemplates = data.recurringTemplates;
+            if (Array.isArray(data.dismissedRecurring)) dismissedRecurring = data.dismissedRecurring;
+            if (Array.isArray(data.goals)) goals = data.goals;
+            if (Array.isArray(data.debts)) debts = data.debts;
+            if (data.cardConfig) cardConfig = { ...DEFAULT_CARD_CONFIG, ...data.cardConfig };
+            const autoAdded = applyRecurringForMonth(monthPicker.value, false);
+            saveLocalState();
+            renderAll();
+            if (autoAdded > 0) await persistState();
+          } else {
+            await persistState();
+          }
+        }, (err) => {
+          showToast(`Firestore read error: ${err.message}`);
+        });
+      } else {
+        loadLocalState();
+        const autoAdded = applyRecurringForMonth(monthPicker.value, false);
+        if (autoAdded > 0) saveLocalState();
+        renderAll();
+      }
+    });
+
+    document.getElementById('authBtn').addEventListener('click', async () => {
+      if (currentUser) {
+        const ok = await askConfirmation({
+          title: 'Sign Out of Cloud Sync?',
+          message: 'Your entries will stay saved locally on this device, but new changes will not sync until you sign back in.',
+          confirmText: 'Yes, Sign Out',
+          danger: false
+        });
+        if (ok) {
+          await signOut(auth);
+          showToast('Signed out of Google.', false);
+        }
+        return;
+      }
+
+      try {
+        await signInWithPopup(auth, provider);
+        showToast('Signed in! Cloud sync is now active.', false);
+      } catch (err) {
+        if (err.code === 'auth/popup-blocked') {
+          showToast('Popup blocked by browser! Allow Pop-ups for this site in Chrome settings.');
+        } else if (err.code === 'auth/unauthorized-domain') {
+          showToast(`Unauthorized domain (${window.location.hostname}). Add it in Firebase Authorized domains.`);
+        } else {
+          showToast(`Sign-in error (${err.code || 'unknown'}): ${err.message}`);
+        }
+      }
+    });
+
+    // Categories & Type Toggle
+    const entryCategorySelect = document.getElementById('entryCategory');
+    const entryModeSelect = document.getElementById('entryMode');
+    const cardPaymentHint = document.getElementById('cardPaymentHint');
+
+    function populateCategories(type) {
+      entryCategorySelect.innerHTML = CATEGORIES[type].map(c => `<option value="${c}">${c}</option>`).join('');
+      checkCardPaymentHint();
+    }
+
+    function checkCardPaymentHint() {
+      if (entryCategorySelect.value === 'Credit Card Payment') {
+        if (entryModeSelect.value === 'Credit Card') {
+          entryModeSelect.value = 'UPI / Bank';
+        }
+        cardPaymentHint.classList.remove('hidden');
+      } else {
+        cardPaymentHint.classList.add('hidden');
+      }
+    }
+
+    entryCategorySelect.addEventListener('change', checkCardPaymentHint);
+    entryModeSelect.addEventListener('change', checkCardPaymentHint);
+
+    const typeExpenseBtn = document.getElementById('typeExpenseBtn');
+    const typeIncomeBtn = document.getElementById('typeIncomeBtn');
+    const entryTypeInput = document.getElementById('entryType');
+
+    typeExpenseBtn.addEventListener('click', () => {
+      entryTypeInput.value = 'expense';
+      typeExpenseBtn.className = 'px-3.5 py-1.5 rounded-lg bg-terracotta text-white transition';
+      typeIncomeBtn.className = 'px-3.5 py-1.5 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition';
+      populateCategories('expense');
+    });
+
+    typeIncomeBtn.addEventListener('click', () => {
+      entryTypeInput.value = 'income';
+      typeIncomeBtn.className = 'px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white transition';
+      typeExpenseBtn.className = 'px-3.5 py-1.5 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition';
+      populateCategories('income');
+    });
+
+    // Live Future-Date Detector on Record Entry Form
+    const entryDateInput = document.getElementById('entryDate');
+    const futureDateHint = document.getElementById('futureDateHint');
+    const futureDateHintText = document.getElementById('futureDateHintText');
+    const submitEntryBtnText = document.getElementById('submitEntryBtnText');
+
+    function checkEntryDateScope() {
+      const chosenDate = entryDateInput.value;
+      const currentYM = getCurrentYM();
+      if (chosenDate && chosenDate.slice(0, 7) > currentYM) {
+        const [y, m] = chosenDate.split('-').map(Number);
+        const monthName = new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+        futureDateHintText.textContent = `Planned for ${monthName} — hidden from ${new Date().toLocaleString('en-IN', { month: 'long' })} until ${monthName} begins.`;
+        futureDateHint.classList.remove('hidden');
+        submitEntryBtnText.textContent = `Schedule for ${monthName}`;
+      } else {
+        futureDateHint.classList.add('hidden');
+        submitEntryBtnText.textContent = 'Add Transaction';
+      }
+    }
+    entryDateInput.addEventListener('change', checkEntryDateScope);
+
+    // Add Transaction
+    document.getElementById('entryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const amount = parseFloat(document.getElementById('entryAmount').value);
+      const date = entryDateInput.value;
+      const category = entryCategorySelect.value;
+      let mode = entryModeSelect.value;
+      const note = document.getElementById('entryNote').value.trim();
+      const isRecurring = document.getElementById('entryRecurring').checked;
+      const type = entryTypeInput.value;
+
+      if (!amount || amount <= 0 || !date) return;
+
+      if (category === 'Credit Card Payment' && mode === 'Credit Card') {
+        mode = 'UPI / Bank';
+      }
+
+      const entryYM = date.slice(0, 7);
+      const currentYM = getCurrentYM();
+      const isFutureMonth = entryYM > currentYM;
+
+      let recurringId = null;
+      if (isRecurring) {
+        recurringId = `rec-${Date.now()}`;
+        const dayOfMonth = parseInt(date.split('-')[2], 10) || 1;
+        recurringTemplates.unshift({
+          id: recurringId,
+          type,
+          amount,
+          dayOfMonth,
+          startMonth: entryYM,
+          category,
+          mode,
+          note: note || category,
+          active: true
+        });
+      }
+
+      entries.unshift({
+        id: String(Date.now()),
+        type,
+        amount,
+        date,
+        category,
+        mode,
+        note,
+        ...(recurringId ? { recurringId } : {})
+      });
+
+      document.getElementById('entryAmount').value = '';
+      document.getElementById('entryNote').value = '';
+      document.getElementById('entryRecurring').checked = false;
+      checkEntryDateScope();
+      checkCardPaymentHint();
+      await persistState();
+
+      if (isFutureMonth) {
+        const [y, m] = entryYM.split('-').map(Number);
+        const monthLabel = new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+        showToast(`Planned entry saved for ${monthLabel}. It will not affect this month's view.`, false);
+      } else {
+        showToast(isRecurring ? 'Transaction & monthly recurring schedule saved.' : 'Transaction recorded.', false);
+      }
+    });
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr || !isoStr.includes('-')) return isoStr || '—';
+      const [y, m, d] = isoStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      if (isNaN(dt.getTime())) return isoStr;
+      return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    // Edit Transaction Modal Controls (With Confirmation Popup before Saving Changes)
+    const editEntryModal = document.getElementById('editEntryModal');
+    const editTypeExpenseBtn = document.getElementById('editTypeExpenseBtn');
+    const editTypeIncomeBtn = document.getElementById('editTypeIncomeBtn');
+    const editEntryTypeInput = document.getElementById('editEntryType');
+
+    function populateEditCategories(type, selectedCat = '') {
+      const sel = document.getElementById('editEntryCategory');
+      const list = CATEGORIES[type] || CATEGORIES.expense;
+      sel.innerHTML = list.map(c => `<option value="${c}">${c}</option>`).join('');
+      if (selectedCat && list.includes(selectedCat)) {
+        sel.value = selectedCat;
+      }
+    }
+
+    function setEditModalType(type, selectedCat = '') {
+      editEntryTypeInput.value = type;
+      if (type === 'income') {
+        editTypeIncomeBtn.className = 'flex-1 py-2 rounded-lg bg-emerald-600 text-white transition';
+        editTypeExpenseBtn.className = 'flex-1 py-2 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition';
+      } else {
+        editTypeExpenseBtn.className = 'flex-1 py-2 rounded-lg bg-terracotta text-white transition';
+        editTypeIncomeBtn.className = 'flex-1 py-2 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white transition';
+      }
+      populateEditCategories(type, selectedCat);
+    }
+
+    editTypeExpenseBtn.addEventListener('click', () => setEditModalType('expense'));
+    editTypeIncomeBtn.addEventListener('click', () => setEditModalType('income'));
+
+    window.openEditJournalEntry = (targetId) => {
+      const idStr = String(targetId);
+      const item = entries.find(x => String(x.id) === idStr);
+      if (!item) return;
+
+      document.getElementById('editEntryId').value = idStr;
+      setEditModalType(item.type === 'income' ? 'income' : 'expense', item.category);
+      document.getElementById('editEntryAmount').value = item.amount;
+      document.getElementById('editEntryDate').value = item.date;
+      document.getElementById('editEntryMode').value = item.mode || 'UPI / Bank';
+      document.getElementById('editEntryNote').value = item.note || '';
+
+      editEntryModal.classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    function closeEditModal() {
+      editEntryModal.classList.add('hidden');
+    }
+
+    document.getElementById('closeEditEntryModal').addEventListener('click', closeEditModal);
+    document.getElementById('cancelEditEntryBtn').addEventListener('click', closeEditModal);
+
+    document.getElementById('editEntryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const idStr = String(document.getElementById('editEntryId').value);
+      const idx = entries.findIndex(x => String(x.id) === idStr);
+      if (idx === -1) return;
+
+      const oldItem = entries[idx];
+      const amount = parseFloat(document.getElementById('editEntryAmount').value);
+      const date = document.getElementById('editEntryDate').value;
+      const category = document.getElementById('editEntryCategory').value;
+      let mode = document.getElementById('editEntryMode').value;
+      const note = document.getElementById('editEntryNote').value.trim();
+      const type = editEntryTypeInput.value;
+
+      if (!amount || amount <= 0 || !date) return;
+
+      if (category === 'Credit Card Payment' && mode === 'Credit Card') {
+        mode = 'UPI / Bank';
+      }
+
+      const confirmed = await askConfirmation({
+        title: 'Save Transaction Changes?',
+        message: 'Do you want to apply these edits to this entry?',
+        details: `
+          <div><strong>Before:</strong> ${oldItem.category} • ${formatINR(oldItem.amount)} (${formatDisplayDate(oldItem.date)})</div>
+          <div><strong>After:</strong> ${category} • ${formatINR(amount)} (${formatDisplayDate(date)}) • ${mode}</div>
+        `,
+        confirmText: 'Yes, Save Changes',
+        danger: false
+      });
+
+      if (!confirmed) return;
+
+      entries[idx] = {
+        ...oldItem,
+        type,
+        amount,
+        date,
+        category,
+        mode,
+        note
+      };
+
+      closeEditModal();
+      await persistState();
+      showToast('Transaction updated.', false);
+    });
+
+    // Delete Journal Entry (With Confirmation Popup + Undo Backup)
+    window.removeJournalEntry = async (targetId) => {
+      const idStr = String(targetId);
+      const index = entries.findIndex(item => String(item.id) === idStr);
+      if (index === -1) return;
+      const target = entries[index];
+
+      const confirmed = await askConfirmation({
+        title: 'Delete This Transaction?',
+        message: 'Are you sure you want to delete this entry? This will update your balances immediately.',
+        details: `
+          <div><strong>${target.category}</strong> (${target.type === 'income' ? '+' : '-'}${formatINR(target.amount)})</div>
+          <div class="text-mutedInk">${formatDisplayDate(target.date)} • ${target.mode}${target.note ? ` • ${target.note}` : ''}</div>
+        `,
+        confirmText: 'Yes, Delete Entry',
+        danger: true
+      });
+
+      if (!confirmed) return;
+
+      let dismissKey = null;
+      if (target.recurringId && target.date) {
+        const ym = target.date.slice(0, 7);
+        dismissKey = `${target.recurringId}_${ym}`;
+        if (!dismissedRecurring.includes(dismissKey)) dismissedRecurring.push(dismissKey);
+      }
+
+      lastDeletedSnapshot = { entry: { ...target }, index, dismissKey };
+      entries.splice(index, 1);
+      await persistState();
+      showToast('Transaction deleted.', false, true);
+    };
+
+    async function handleJournalActionClick(e) {
+      const editBtn = e.target.closest('[data-edit-entry]');
+      if (editBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.openEditJournalEntry(editBtn.getAttribute('data-edit-entry'));
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-entry]');
+      if (delBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        await window.removeJournalEntry(delBtn.getAttribute('data-delete-entry'));
+      }
+    }
+
+    document.getElementById('transactionsBody').addEventListener('click', handleJournalActionClick);
+    document.getElementById('mobileTransactionsList').addEventListener('click', handleJournalActionClick);
+
+    // Debt & Credit Card Hub Actions (All protected by Confirmation Popup)
+    document.getElementById('debtCardsGrid').addEventListener('click', async (e) => {
+      const payEmiBtn = e.target.closest('button[data-pay-debt]');
+      if (payEmiBtn) {
+        const debtId = String(payEmiBtn.getAttribute('data-pay-debt'));
+        const d = debts.find(x => String(x.id) === debtId);
+        if (!d) return;
+        const payAmt = Math.min(Number(d.remainingBalance) || 0, Number(d.emiAmount) || 0);
+        if (payAmt <= 0) {
+          showToast('This loan balance is already ₹0.', false);
+          return;
+        }
+
+        const confirmed = await askConfirmation({
+          title: 'Confirm EMI Payment?',
+          message: `Record this monthly EMI payment and reduce your remaining debt for ${d.name}?`,
+          details: `
+            <div><strong>EMI Amount:</strong> ${formatINR(payAmt)}</div>
+            <div><strong>New Remaining Balance:</strong> ${formatINR(Math.max(0, (Number(d.remainingBalance) || 0) - payAmt))}</div>
+          `,
+          confirmText: 'Yes, Log EMI Payment',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        d.remainingBalance = Math.max(0, (Number(d.remainingBalance) || 0) - payAmt);
+        if (d.monthsLeft && d.monthsLeft > 0) d.monthsLeft = Math.max(0, d.monthsLeft - 1);
+
+        const todayStr = getLocalTodayISO();
+        entries.unshift({
+          id: String(Date.now()),
+          type: 'expense',
+          amount: payAmt,
+          date: todayStr,
+          category: 'Loan / EMI Payment',
+          mode: 'Auto-Debit / SIP',
+          note: `${d.name} EMI`,
+          debtId: d.id
+        });
+        await persistState();
+        showToast(`Logged ${formatINR(payAmt)} EMI for ${d.name}. Remaining: ${formatINR(d.remainingBalance)}.`, false);
+        return;
+      }
+
+      const prepayBtn = e.target.closest('button[data-prepay-debt]');
+      if (prepayBtn) {
+        const debtId = String(prepayBtn.getAttribute('data-prepay-debt'));
+        const d = debts.find(x => String(x.id) === debtId);
+        if (!d) return;
+        const amtStr = prompt(`Enter extra prepayment or balance adjustment (₹) for "${d.name}":`, '10000');
+        if (!amtStr) return;
+        const amt = parseFloat(amtStr);
+        if (isNaN(amt) || amt <= 0) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Confirm Loan Prepayment?',
+          message: `Apply a principal prepayment of ${formatINR(amt)} toward ${d.name}?`,
+          details: `<div><strong>Remaining Balance After:</strong> ${formatINR(Math.max(0, (Number(d.remainingBalance) || 0) - amt))}</div>`,
+          confirmText: 'Yes, Apply Prepayment',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        d.remainingBalance = Math.max(0, (Number(d.remainingBalance) || 0) - amt);
+
+        const todayStr = getLocalTodayISO();
+        entries.unshift({
+          id: String(Date.now()),
+          type: 'expense',
+          amount: amt,
+          date: todayStr,
+          category: 'Loan / EMI Payment',
+          mode: 'UPI / Bank',
+          note: `${d.name} principal prepayment`,
+          debtId: d.id
+        });
+        await persistState();
+        showToast(`Reduced ${d.name} by ${formatINR(amt)}.`, false);
+        return;
+      }
+
+      const editDebtBtn = e.target.closest('button[data-edit-debt]');
+      if (editDebtBtn) {
+        const debtId = String(editDebtBtn.getAttribute('data-edit-debt'));
+        openDebtModal(debtId);
+        return;
+      }
+
+      const delDebtBtn = e.target.closest('button[data-delete-debt]');
+      if (delDebtBtn) {
+        const debtId = String(delDebtBtn.getAttribute('data-delete-debt'));
+        const d = debts.find(x => String(x.id) === debtId);
+        if (!d) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Delete Loan / EMI Account?',
+          message: 'Are you sure you want to remove this loan from your Debt Hub? Past payments in your journal will stay.',
+          details: `<div><strong>${d.name}</strong> • Remaining: ${formatINR(d.remainingBalance)} • EMI: ${formatINR(d.emiAmount)}/mo</div>`,
+          confirmText: 'Yes, Delete Loan',
+          danger: true
+        });
+        if (!confirmed) return;
+
+        debts = debts.filter(x => String(x.id) !== debtId);
+        await persistState();
+        showToast('Loan / EMI account removed.', false);
+        return;
+      }
+
+      const settleCardBtn = e.target.closest('button[data-settle-card]');
+      if (settleCardBtn) {
+        const cc = computeCardCycleMetrics();
+        const defaultAmt = cc.unpaidCardBalance > 0 ? cc.unpaidCardBalance : cc.currentCycleSpend;
+        const amtStr = prompt(`Log Credit Card bill payment (₹) from UPI/Bank for ${cardConfig.cardName}:`, String(defaultAmt || 5000));
+        if (!amtStr) return;
+        const amt = parseFloat(amtStr);
+        if (isNaN(amt) || amt <= 0) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Confirm Card Bill Payment?',
+          message: `Record a ${formatINR(amt)} payment from UPI / Bank to settle ${cardConfig.cardName}?`,
+          confirmText: 'Yes, Log Payment',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        const todayStr = getLocalTodayISO();
+        entries.unshift({
+          id: String(Date.now()),
+          type: 'expense',
+          amount: amt,
+          date: todayStr,
+          category: 'Credit Card Payment',
+          mode: 'UPI / Bank',
+          note: `${cardConfig.cardName} bill payment`
+        });
+        await persistState();
+        showToast(`Logged ${formatINR(amt)} payment toward ${cardConfig.cardName}.`, false);
+      }
+    });
+
+    // Goal Bucket Actions (Protected by Confirmation Popup)
+    document.getElementById('goalsGridContainer').addEventListener('click', async (e) => {
+      const addBtn = e.target.closest('button[data-goal-add]');
+      if (addBtn) {
+        const goalId = String(addBtn.getAttribute('data-goal-add'));
+        const g = goals.find(x => String(x.id) === goalId);
+        if (!g) return;
+        const amtStr = prompt(`Add funds (₹) to "${g.name}":`, '5000');
+        if (!amtStr) return;
+        const amt = parseFloat(amtStr);
+        if (isNaN(amt) || amt <= 0) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Add Funds to Goal Bucket?',
+          message: `Earmark ${formatINR(amt)} into "${g.name}"? This will move ${formatINR(amt)} out of Available Cash.`,
+          confirmText: 'Yes, Add Funds',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        g.saved = (Number(g.saved) || 0) + amt;
+        await persistState();
+        showToast(`Added ${formatINR(amt)} to ${g.name}.`, false);
+        return;
+      }
+
+      const useBtn = e.target.closest('button[data-goal-use]');
+      if (useBtn) {
+        const goalId = String(useBtn.getAttribute('data-goal-use'));
+        const g = goals.find(x => String(x.id) === goalId);
+        if (!g) return;
+        const amtStr = prompt(`Withdraw/use funds (₹) from "${g.name}" (Current: ${formatINR(g.saved)}):`, '5000');
+        if (!amtStr) return;
+        const amt = parseFloat(amtStr);
+        if (isNaN(amt) || amt <= 0) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Withdraw From Goal Bucket?',
+          message: `Release ${formatINR(amt)} from "${g.name}" back into Available Cash?`,
+          confirmText: 'Yes, Withdraw',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        g.saved = Math.max(0, (Number(g.saved) || 0) - amt);
+        await persistState();
+        showToast(`Updated ${g.name} balance.`, false);
+        return;
+      }
+
+      const delGoalBtn = e.target.closest('button[data-goal-delete]');
+      if (delGoalBtn) {
+        const goalId = String(delGoalBtn.getAttribute('data-goal-delete'));
+        const g = goals.find(x => String(x.id) === goalId);
+        if (!g) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Delete Goal Bucket?',
+          message: `Delete "${g.name}"? Its saved balance (${formatINR(g.saved)}) will return to Available Cash.`,
+          confirmText: 'Yes, Delete Bucket',
+          danger: true
+        });
+        if (!confirmed) return;
+
+        goals = goals.filter(x => String(x.id) !== goalId);
+        await persistState();
+        showToast('Goal bucket removed.', false);
+      }
+    });
+
+    // Recurring Schedule Actions (Protected by Confirmation Popup)
+    document.getElementById('recurringListContainer').addEventListener('click', async (e) => {
+      const toggleBtn = e.target.closest('button[data-rec-toggle]');
+      if (toggleBtn) {
+        const recId = String(toggleBtn.getAttribute('data-rec-toggle'));
+        const tpl = recurringTemplates.find(t => String(t.id) === recId);
+        if (!tpl) return;
+
+        const confirmed = await askConfirmation({
+          title: tpl.active ? 'Pause Recurring Schedule?' : 'Resume Recurring Schedule?',
+          message: tpl.active
+            ? `Pause automatic monthly logging for "${tpl.note || tpl.category}" (${formatINR(tpl.amount)})?`
+            : `Resume automatic monthly logging for "${tpl.note || tpl.category}" (${formatINR(tpl.amount)})?`,
+          confirmText: tpl.active ? 'Yes, Pause' : 'Yes, Resume',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        tpl.active = !tpl.active;
+        if (tpl.active) applyRecurringForMonth(monthPicker.value, false);
+        await persistState();
+        return;
+      }
+
+      const delRecBtn = e.target.closest('button[data-rec-delete]');
+      if (delRecBtn) {
+        const recId = String(delRecBtn.getAttribute('data-rec-delete'));
+        const tpl = recurringTemplates.find(t => String(t.id) === recId);
+        if (!tpl) return;
+
+        const confirmed = await askConfirmation({
+          title: 'Delete Recurring Schedule?',
+          message: `Stop and delete the recurring schedule for "${tpl.note || tpl.category}" (${formatINR(tpl.amount)}/mo)?`,
+          confirmText: 'Yes, Delete Schedule',
+          danger: true
+        });
+        if (!confirmed) return;
+
+        recurringTemplates = recurringTemplates.filter(t => String(t.id) !== recId);
+        await persistState();
+        showToast('Recurring schedule removed.', false);
+      }
+    });
+
+    document.getElementById('postAllRecurringBtn').addEventListener('click', async () => {
+      const confirmed = await askConfirmation({
+        title: 'Log Due Recurring Entries?',
+        message: `Post all active recurring bills and income into ${monthPicker.value}?`,
+        confirmText: 'Yes, Log Entries',
+        danger: false
+      });
+      if (!confirmed) return;
+
+      dismissedRecurring = dismissedRecurring.filter(k => !k.endsWith(`_${monthPicker.value}`));
+      const count = applyRecurringForMonth(monthPicker.value, true);
+      if (count > 0) {
+        await persistState();
+        showToast(`Logged ${count} recurring item(s) into ${monthPicker.value}.`, false);
+      } else {
+        showToast('All active recurring items are already logged for this month.', false);
+      }
+    });
+
+    // Planned Future Pill quick toggle
+    document.getElementById('plannedFuturePill').addEventListener('click', () => {
+      const filterEl = document.getElementById('filterType');
+      if (filterEl.value === 'planned') {
+        filterEl.value = 'all';
+      } else {
+        filterEl.value = 'planned';
+        document.getElementById('section-journal').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      renderTable();
+    });
+
+    // Add / Edit Loan / EMI Modal
+    const debtModal = document.getElementById('debtModal');
+    function openDebtModal(editDebtId = null) {
+      const editInput = document.getElementById('editDebtIdInput');
+      const titleEl = document.getElementById('debtModalTitle');
+
+      if (editDebtId) {
+        const existing = debts.find(d => String(d.id) === String(editDebtId));
+        if (!existing) return;
+        editInput.value = String(existing.id);
+        titleEl.textContent = 'Edit Loan / EMI Account';
+        document.getElementById('debtNameInput').value = existing.name || '';
+        document.getElementById('debtTypeInput').value = existing.loanType || 'Personal Loan';
+        document.getElementById('debtTotalInput').value = existing.totalPrincipal || 0;
+        document.getElementById('debtRemainingInput').value = existing.remainingBalance ?? 0;
+        document.getElementById('debtEmiInput').value = existing.emiAmount || 0;
+        document.getElementById('debtDueDayInput').value = existing.dueDay || 5;
+        document.getElementById('debtMonthsLeftInput').value = existing.monthsLeft ?? 0;
+      } else {
+        editInput.value = '';
+        titleEl.textContent = 'Add Loan / EMI Account';
+        document.getElementById('debtNameInput').value = '';
+        document.getElementById('debtTotalInput').value = '';
+        document.getElementById('debtRemainingInput').value = '';
+        document.getElementById('debtEmiInput').value = '';
+        document.getElementById('debtDueDayInput').value = '5';
+        document.getElementById('debtMonthsLeftInput').value = '12';
+      }
+      debtModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    document.getElementById('addDebtBtn').addEventListener('click', () => openDebtModal(null));
+    document.getElementById('addDebtTopBtn').addEventListener('click', () => openDebtModal(null));
+    document.getElementById('openDebtModalMenu').addEventListener('click', () => openDebtModal(null));
+    document.getElementById('closeDebtModal').addEventListener('click', () => debtModal.classList.add('hidden'));
+
+    document.getElementById('saveNewDebtBtn').addEventListener('click', async () => {
+      const editId = document.getElementById('editDebtIdInput').value;
+      const name = document.getElementById('debtNameInput').value.trim();
+      const loanType = document.getElementById('debtTypeInput').value;
+      const totalPrincipal = Math.max(100, Number(document.getElementById('debtTotalInput').value) || 0);
+      const remainingInput = document.getElementById('debtRemainingInput').value;
+      const remainingBalance = remainingInput === '' ? totalPrincipal : Math.max(0, Number(remainingInput) || 0);
+      const emiAmount = Math.max(0, Number(document.getElementById('debtEmiInput').value) || 0);
+      const dueDay = Math.min(28, Math.max(1, parseInt(document.getElementById('debtDueDayInput').value, 10) || 5));
+      const monthsLeft = Math.max(0, parseInt(document.getElementById('debtMonthsLeftInput').value, 10) || 0);
+
+      if (!name || !totalPrincipal) {
+        showToast('Enter a loan/EMI name and principal amount.');
+        return;
+      }
+
+      if (editId) {
+        const confirmed = await askConfirmation({
+          title: 'Save Loan / EMI Edits?',
+          message: `Update "${name}" with remaining balance ${formatINR(remainingBalance)} and EMI ${formatINR(emiAmount)}/mo?`,
+          confirmText: 'Yes, Save Changes',
+          danger: false
+        });
+        if (!confirmed) return;
+
+        const idx = debts.findIndex(d => String(d.id) === String(editId));
+        if (idx !== -1) {
+          debts[idx] = {
+            ...debts[idx],
+            name,
+            loanType,
+            totalPrincipal,
+            remainingBalance,
+            emiAmount,
+            dueDay,
+            monthsLeft
+          };
+        }
+        debtModal.classList.add('hidden');
+        await persistState();
+        showToast(`Updated "${name}".`, false);
+      } else {
+        debts.unshift({
+          id: `debt-${Date.now()}`,
+          name,
+          loanType,
+          totalPrincipal,
+          remainingBalance,
+          emiAmount,
+          dueDay,
+          monthsLeft
+        });
+        debtModal.classList.add('hidden');
+        await persistState();
+        showToast(`Added "${name}" to Debt & EMI Hub.`, false);
+      }
+    });
+
+    // Goal Modal
+    const goalModal = document.getElementById('goalModal');
+    function openGoalModal() {
+      document.getElementById('goalNameInput').value = '';
+      document.getElementById('goalTargetInput').value = '';
+      document.getElementById('goalSavedInput').value = '0';
+      goalModal.classList.remove('hidden');
+    }
+    document.getElementById('addGoalBtn').addEventListener('click', openGoalModal);
+    document.getElementById('openGoalModalMenu').addEventListener('click', openGoalModal);
+    document.getElementById('closeGoalModal').addEventListener('click', () => goalModal.classList.add('hidden'));
+
+    document.getElementById('saveNewGoalBtn').addEventListener('click', async () => {
+      const name = document.getElementById('goalNameInput').value.trim();
+      const target = Math.max(100, Number(document.getElementById('goalTargetInput').value) || 0);
+      const saved = Math.max(0, Number(document.getElementById('goalSavedInput').value) || 0);
+      if (!name || !target) {
+        showToast('Enter a goal name and target amount.');
+        return;
+      }
+      goals.push({ id: `goal-${Date.now()}`, name, target, saved });
+      goalModal.classList.add('hidden');
+      await persistState();
+      showToast(`Created bucket "${name}".`, false);
+    });
+
+    // Credit Card Cycle Modal
+    const cardModal = document.getElementById('cardModal');
+    function openCardModal() {
+      document.getElementById('ccNameInput').value = cardConfig.cardName || 'Primary Credit Card';
+      document.getElementById('ccOpeningBalanceInput').value = Number(cardConfig.openingBalance) || 0;
+      document.getElementById('ccStatementDayInput').value = cardConfig.statementDay || 15;
+      document.getElementById('ccDueDayInput').value = cardConfig.dueDay || 5;
+      document.getElementById('ccLimitInput').value = cardConfig.creditLimit || 100000;
+      cardModal.classList.remove('hidden');
+    }
+    document.getElementById('cardCycleBtn').addEventListener('click', openCardModal);
+    document.getElementById('editCardCycleBtn').addEventListener('click', openCardModal);
+    document.getElementById('openCardSettingsMenu').addEventListener('click', openCardModal);
+    document.getElementById('closeCardModal').addEventListener('click', () => cardModal.classList.add('hidden'));
+
+    document.getElementById('saveCardSettingsBtn').addEventListener('click', async () => {
+      const newCardName = document.getElementById('ccNameInput').value.trim() || 'Primary Credit Card';
+      const newOpening = Math.max(0, Number(document.getElementById('ccOpeningBalanceInput').value) || 0);
+      const newStmt = Math.min(28, Math.max(1, parseInt(document.getElementById('ccStatementDayInput').value, 10) || 15));
+      const newDue = Math.min(28, Math.max(1, parseInt(document.getElementById('ccDueDayInput').value, 10) || 5));
+      const newLimit = Math.max(1000, Number(document.getElementById('ccLimitInput').value) || 100000);
+
+      const confirmed = await askConfirmation({
+        title: 'Save Credit Card Settings?',
+        message: `Update "${newCardName}" with opening debt ${formatINR(newOpening)} and limit ${formatINR(newLimit)}?`,
+        confirmText: 'Yes, Save Settings',
+        danger: false
+      });
+      if (!confirmed) return;
+
+      cardConfig = {
+        cardName: newCardName,
+        openingBalance: newOpening,
+        statementDay: newStmt,
+        dueDay: newDue,
+        creditLimit: newLimit
+      };
+      cardModal.classList.add('hidden');
+      await persistState();
+      showToast('Credit card settings & balance updated.', false);
+    });
+
+    // Month Navigation
+    const monthPicker = document.getElementById('monthPicker');
+    monthPicker.value = getCurrentYM();
+    entryDateInput.value = getLocalTodayISO();
+
+    async function onMonthChange() {
+      const filterEl = document.getElementById('filterType');
+      if (filterEl.value === 'planned') filterEl.value = 'all';
+
+      const added = applyRecurringForMonth(monthPicker.value, false);
+      if (added > 0) {
+        await persistState();
+      } else {
+        renderAll();
+      }
+    }
+
+    function shiftMonth(delta) {
+      const [y, m] = monthPicker.value.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      monthPicker.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      onMonthChange();
+    }
+
+    document.getElementById('prevMonthBtn').addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('nextMonthBtn').addEventListener('click', () => shiftMonth(1));
+    monthPicker.addEventListener('change', onMonthChange);
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.getElementById('filterType').addEventListener('change', renderTable);
+
+    // Credit Card Billing-Cycle & Unpaid Card Debt Calculation
+    function computeCardCycleMetrics() {
+      const now = new Date();
+      const stDay = Math.min(28, Math.max(1, Number(cardConfig.statementDay) || 15));
+      const dueDay = Math.min(28, Math.max(1, Number(cardConfig.dueDay) || 5));
+      const limit = Math.max(1000, Number(cardConfig.creditLimit) || 100000);
+      const openingBal = Math.max(0, Number(cardConfig.openingBalance) || 0);
+
+      let cycleStart, cycleEnd;
+      if (now.getDate() > stDay) {
+        cycleStart = new Date(now.getFullYear(), now.getMonth(), stDay + 1);
+        cycleEnd = new Date(now.getFullYear(), now.getMonth() + 1, stDay);
+      } else {
+        cycleStart = new Date(now.getFullYear(), now.getMonth() - 1, stDay + 1);
+        cycleEnd = new Date(now.getFullYear(), now.getMonth(), stDay);
+      }
+
+      const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const cStartStr = toISO(cycleStart);
+      const cEndStr = toISO(cycleEnd);
+
+      const isCardCharge = (e) => e.type === 'expense' && e.mode === 'Credit Card' && e.category !== 'Credit Card Payment';
+
+      const currentCycleSpend = entries
+        .filter(e => isCardCharge(e) && e.date >= cStartStr && e.date <= cEndStr && e.date.slice(0, 7) <= getCurrentYM())
+        .reduce((s, e) => s + e.amount, 0);
+
+      const allCardCharges = entries
+        .filter(e => isCardCharge(e) && e.date.slice(0, 7) <= getCurrentYM())
+        .reduce((s, e) => s + e.amount, 0);
+
+      const allCardPayments = entries
+        .filter(e => e.type === 'expense' && e.category === 'Credit Card Payment' && e.date.slice(0, 7) <= getCurrentYM())
+        .reduce((s, e) => s + e.amount, 0);
+
+      const unpaidCardBalance = Math.max(0, openingBal + allCardCharges - allCardPayments);
+
+      let nextDue = new Date(now.getFullYear(), now.getMonth(), dueDay);
+      if (now.getDate() > dueDay) {
+        nextDue = new Date(now.getFullYear(), now.getMonth() + 1, dueDay);
+      }
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const daysUntilDue = Math.max(0, Math.round((nextDue - todayMidnight) / msPerDay));
+
+      const fmtShort = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const utilPct = Math.round((unpaidCardBalance / limit) * 100);
+
+      return {
+        currentCycleSpend,
+        unpaidCardBalance,
+        windowLabel: `${fmtShort(cycleStart)} – ${fmtShort(cycleEnd)}`,
+        nextDueLabel: fmtShort(nextDue),
+        daysUntilDue,
+        utilPct,
+        limit
+      };
+    }
+
+    // Safe-to-Spend Daily Allowance
+    function computeSafeToSpend(selectedYM, availableCash) {
+      const [selY, selM] = selectedYM.split('-').map(Number);
+      const totalDaysInMonth = new Date(selY, selM, 0).getDate();
+      const now = new Date();
+      const currentYM = getCurrentYM();
+
+      let daysLeft = totalDaysInMonth;
+      if (selectedYM === currentYM) {
+        daysLeft = Math.max(1, totalDaysInMonth - now.getDate() + 1);
+      } else if (selectedYM < currentYM) {
+        daysLeft = 0;
+      }
+
+      const unpaidRecurringExpense = recurringTemplates
+        .filter(t => t.active && t.type === 'expense' && t.mode !== 'Credit Card')
+        .filter(t => !t.startMonth || t.startMonth <= selectedYM)
+        .filter(t => !entries.some(e => e.recurringId === t.id && e.date.startsWith(selectedYM)))
+        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+      const spendablePool = Math.max(0, availableCash - unpaidRecurringExpense);
+      const dailyAllowance = daysLeft > 0 ? Math.floor(spendablePool / daysLeft) : 0;
+
+      return { dailyAllowance, daysLeft, spendablePool };
+    }
+
+    // Master Render
+    function renderAll() {
+      const selectedYM = monthPicker.value;
+      const currentYM = getCurrentYM();
+
+      const effectiveCutoffYM = selectedYM > currentYM ? selectedYM : currentYM;
+      const activeEntriesUpToCutoff = entries.filter(e => e.date.slice(0, 7) <= effectiveCutoffYM);
+
+      const allIncome = activeEntriesUpToCutoff.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+      const allCashBankOutflow = activeEntriesUpToCutoff
+        .filter(e => e.type === 'expense' && (e.mode !== 'Credit Card' || e.category === 'Credit Card Payment'))
+        .reduce((s, e) => s + e.amount, 0);
+      const netCash = allIncome - allCashBankOutflow;
+
+      const totalGoalEarmarked = goals.reduce((s, g) => s + (Number(g.saved) || 0), 0);
+      const availableCash = netCash - totalGoalEarmarked;
+
+      const monthEntries = entries.filter(e => e.date.startsWith(selectedYM));
+      const mIncomeList = monthEntries.filter(e => e.type === 'income');
+      const mExpenseList = monthEntries.filter(e => e.type === 'expense');
+
+      const mIncome = mIncomeList.reduce((s, e) => s + e.amount, 0);
+      const mExpense = mExpenseList.reduce((s, e) => s + e.amount, 0);
+      const netSaved = mIncome - mExpense;
+      const savingsRate = mIncome > 0 ? Math.round((netSaved / mIncome) * 100) : 0;
+
+      const futureEntries = entries.filter(e => e.date.slice(0, 7) > currentYM);
+      const plannedPill = document.getElementById('plannedFuturePill');
+      if (futureEntries.length > 0) {
+        plannedPill.classList.remove('hidden');
+        document.getElementById('plannedFuturePillText').textContent = `${futureEntries.length} Planned`;
+      } else {
+        plannedPill.classList.add('hidden');
+      }
+
+      const modeBadge = document.getElementById('monthModeBadge');
+      if (selectedYM > currentYM) {
+        modeBadge.textContent = 'Planned Month';
+        modeBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200';
+      } else if (selectedYM < currentYM) {
+        modeBadge.textContent = 'Past Archive';
+        modeBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-cream dark:bg-neutral-800 text-mutedInk';
+      } else {
+        modeBadge.textContent = 'Current Month';
+        modeBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+      }
+
+      const cc = computeCardCycleMetrics();
+      const totalLoanPrincipalRemaining = debts.reduce((s, d) => s + (Number(d.remainingBalance) || 0), 0);
+      const totalMonthlyEmi = debts.reduce((s, d) => ((Number(d.remainingBalance) || 0) > 0 ? s + (Number(d.emiAmount) || 0) : s), 0);
+      const totalDebtOutstanding = totalLoanPrincipalRemaining + cc.unpaidCardBalance;
+
+      const safe = computeSafeToSpend(selectedYM, availableCash);
+
+      // Update 5 KPI Cards
+      document.getElementById('kpiTotalDebt').textContent = formatINR(totalDebtOutstanding);
+      document.getElementById('kpiMonthlyEmiSub').textContent = `${formatINR(totalMonthlyEmi)}/mo EMI + ${formatINR(cc.unpaidCardBalance)} card`;
+
+      document.getElementById('kpiSafeDaily').textContent = formatINR(safe.dailyAllowance);
+      document.getElementById('kpiSafeDailySub').textContent = safe.daysLeft > 0
+        ? `${safe.daysLeft}d left (${formatINR(safe.spendablePool)})`
+        : 'Month completed';
+
+      document.getElementById('kpiBalance').textContent = formatINR(availableCash);
+      document.getElementById('kpiGoalLockedSub').textContent = `${formatINR(totalGoalEarmarked)} in goals`;
+
+      document.getElementById('kpiIncome').textContent = formatINR(mIncome);
+      document.getElementById('kpiIncomeCount').textContent = `${mIncomeList.length} entries`;
+      document.getElementById('kpiExpense').textContent = formatINR(mExpense);
+      document.getElementById('kpiExpenseCount').textContent = `${mExpenseList.length} entries`;
+
+      const badge = document.getElementById('savingsBadge');
+      badge.textContent = mIncome > 0 ? `${savingsRate}% Saved` : 'No Income';
+      badge.className = mIncome === 0
+        ? 'px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-cream dark:bg-neutral-800 text-mutedInk'
+        : savingsRate >= 25
+          ? 'px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+          : savingsRate >= 0
+            ? 'px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+            : 'px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300';
+
+      renderUnifiedDebtHub(cc, totalLoanPrincipalRemaining, totalMonthlyEmi, totalDebtOutstanding, mIncome);
+      renderGoalsBuckets(totalGoalEarmarked);
+      renderRecurringPanel(selectedYM);
+      renderCharts(mExpenseList);
+      renderTable();
+      lucide.createIcons();
+    }
+
+    function renderUnifiedDebtHub(cc, totalLoanRemaining, totalMonthlyEmi, totalDebtOutstanding, mIncome) {
+      document.getElementById('hubTotalOutstanding').textContent = formatINR(totalDebtOutstanding);
+      document.getElementById('hubDebtBreakdownText').textContent = `${formatINR(totalLoanRemaining)} loans + ${formatINR(cc.unpaidCardBalance)} card`;
+
+      const monthlyDebtTotal = totalMonthlyEmi + cc.unpaidCardBalance;
+      document.getElementById('hubMonthlyObligation').textContent = formatINR(monthlyDebtTotal);
+      const dti = mIncome > 0 ? Math.round((monthlyDebtTotal / mIncome) * 100) : 0;
+      document.getElementById('hubDebtToIncomeText').textContent = mIncome > 0 ? `${dti}% of this month's income` : 'Log income to see DTI %';
+
+      const now = new Date();
+      const upcoming = [];
+      if (cc.unpaidCardBalance > 0 || cc.currentCycleSpend > 0) {
+        upcoming.push({
+          title: `${cardConfig.cardName} (${formatINR(cc.unpaidCardBalance || cc.currentCycleSpend)})`,
+          days: cc.daysUntilDue,
+          sub: cc.daysUntilDue === 0 ? 'Due Today!' : `Due on ${cc.nextDueLabel} (in ${cc.daysUntilDue}d)`
+        });
+      }
+      debts.forEach(d => {
+        if ((Number(d.remainingBalance) || 0) <= 0) return;
+        const dueDay = Math.min(28, Math.max(1, Number(d.dueDay) || 5));
+        let dueDt = new Date(now.getFullYear(), now.getMonth(), dueDay);
+        if (now.getDate() > dueDay) dueDt = new Date(now.getFullYear(), now.getMonth() + 1, dueDay);
+        const days = Math.max(0, Math.round((dueDt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / (1000 * 60 * 60 * 24)));
+        const fmtDt = dueDt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        upcoming.push({
+          title: `${d.name} (${formatINR(d.emiAmount)})`,
+          days,
+          sub: days === 0 ? 'EMI Due Today!' : `EMI due ${fmtDt} (in ${days}d)`
+        });
+      });
+      upcoming.sort((a, b) => a.days - b.days);
+
+      if (upcoming.length > 0) {
+        document.getElementById('hubNextDueTitle').textContent = upcoming[0].title;
+        document.getElementById('hubNextDueSub').textContent = upcoming[0].sub;
+      } else {
+        document.getElementById('hubNextDueTitle').textContent = 'All Clear';
+        document.getElementById('hubNextDueSub').textContent = 'No upcoming EMIs or unpaid card bills';
+      }
+
+      const grid = document.getElementById('debtCardsGrid');
+      const utilBarColor = cc.utilPct >= 75 ? 'bg-red-600' : cc.utilPct >= 30 ? 'bg-amber-500' : 'bg-emerald-600';
+
+      const cardTileHtml = `
+        <div class="p-4 rounded-xl bg-alabaster dark:bg-darkBg border border-amber-300/70 dark:border-amber-800/60 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                  <i data-lucide="credit-card" class="w-3 h-3"></i> Credit Card
+                </span>
+                <h3 class="text-sm font-semibold mt-1">${cardConfig.cardName}</h3>
+              </div>
+              <span class="text-[11px] font-medium text-terracotta">Due ${cc.nextDueLabel}</span>
+            </div>
+
+            <div class="mt-2.5 flex items-baseline justify-between">
+              <div>
+                <span class="block text-[10px] text-mutedInk">Unsettled Balance</span>
+                <span class="font-editorial text-xl font-semibold text-ink dark:text-white">${formatINR(cc.unpaidCardBalance)}</span>
+              </div>
+              <div class="text-right">
+                <span class="block text-[10px] text-mutedInk">Current Cycle</span>
+                <span class="text-xs font-medium">${formatINR(cc.currentCycleSpend)}</span>
+              </div>
+            </div>
+
+            <div class="mt-2">
+              <div class="flex justify-between text-[10px] text-mutedInk mb-1">
+                <span>${cc.windowLabel}</span>
+                <span>${cc.utilPct}% of ${formatINR(cc.limit)}</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-cream dark:bg-neutral-800 overflow-hidden">
+                <div class="h-full rounded-full ${utilBarColor} transition-all" style="width: ${Math.min(100, cc.utilPct)}%"></div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" data-settle-card="1" class="w-full py-2 px-3 rounded-xl bg-terracotta/15 text-terracotta hover:bg-terracotta hover:text-white text-xs font-semibold transition">
+            Log Card Bill Payment
+          </button>
+        </div>
+      `;
+
+      const loanTilesHtml = debts.map(d => {
+        const total = Math.max(1, Number(d.totalPrincipal) || 1);
+        const rem = Math.max(0, Number(d.remainingBalance) || 0);
+        const paidPct = Math.min(100, Math.max(0, Math.round(((total - rem) / total) * 100)));
+
+        return `
+          <div class="p-4 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-red-100/80 text-red-900 dark:bg-red-900/40 dark:text-red-200">
+                    ${d.loanType || 'Loan / EMI'}
+                  </span>
+                  <h3 class="text-sm font-semibold mt-1">${d.name}</h3>
+                </div>
+                <div class="inline-flex items-center gap-1">
+                  <button type="button" data-edit-debt="${d.id}" title="Edit loan" class="p-1.5 rounded-lg text-mutedInk hover:text-ink dark:hover:text-white hover:bg-cream dark:hover:bg-neutral-800">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i>
+                  </button>
+                  <button type="button" data-delete-debt="${d.id}" title="Delete loan" class="p-1.5 rounded-lg text-mutedInk hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="mt-2.5 flex items-baseline justify-between">
+                <div>
+                  <span class="block text-[10px] text-mutedInk">Remaining Debt</span>
+                  <span class="font-editorial text-xl font-semibold text-red-600 dark:text-red-400">${formatINR(rem)}</span>
+                </div>
+                <div class="text-right">
+                  <span class="block text-[10px] text-mutedInk">Monthly EMI</span>
+                  <span class="text-xs font-semibold">${formatINR(d.emiAmount)}/mo</span>
+                </div>
+              </div>
+
+              <div class="mt-2">
+                <div class="flex justify-between text-[10px] text-mutedInk mb-1">
+                  <span>${paidPct}% paid off (${d.monthsLeft || 0} EMIs left)</span>
+                  <span class="font-medium text-terracotta">Due ${(() => {
+                    const n = new Date();
+                    const dd = Math.min(28, Math.max(1, Number(d.dueDay) || 5));
+                    let dt = new Date(n.getFullYear(), n.getMonth(), dd);
+                    if (n.getDate() > dd) dt = new Date(n.getFullYear(), n.getMonth() + 1, dd);
+                    return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+                  })()}</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-cream dark:bg-neutral-800 overflow-hidden">
+                  <div class="h-full rounded-full bg-emerald-600 transition-all" style="width: ${paidPct}%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button type="button" data-pay-debt="${d.id}" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white text-xs font-semibold transition">
+                Pay EMI (${formatINR(d.emiAmount)})
+              </button>
+              <button type="button" data-prepay-debt="${d.id}" class="py-2 px-3 rounded-xl bg-cream dark:bg-neutral-800 text-mutedInk hover:text-ink dark:hover:text-white text-xs font-medium transition">
+                Prepay
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.innerHTML = cardTileHtml + loanTilesHtml;
+    }
+
+    function renderGoalsBuckets(totalGoalEarmarked) {
+      const container = document.getElementById('goalsGridContainer');
+      document.getElementById('goalsTotalFooter').textContent = `Saved: ${formatINR(totalGoalEarmarked)}`;
+
+      if (goals.length === 0) {
+        container.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-mutedInk">No sinking funds or goal buckets yet. Tap <strong>+ Add Bucket</strong> to earmark emergency savings or upcoming expenses.</div>`;
+        return;
+      }
+
+      container.innerHTML = goals.map(g => {
+        const target = Math.max(1, Number(g.target) || 1);
+        const saved = Math.max(0, Number(g.saved) || 0);
+        const pct = Math.min(100, Math.round((saved / target) * 100));
+        return `
+          <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-xs font-semibold leading-snug">${g.name}</span>
+                <button type="button" data-goal-delete="${g.id}" title="Delete bucket" class="p-1 text-mutedInk hover:text-red-600 shrink-0">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                </button>
+              </div>
+              <div class="flex items-baseline justify-between mt-1.5 text-xs">
+                <span class="font-semibold text-emerald-700 dark:text-emerald-400">${formatINR(saved)}</span>
+                <span class="text-[11px] text-mutedInk">of ${formatINR(target)} (${pct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-cream dark:bg-neutral-800 overflow-hidden mt-1.5">
+                <div class="h-full rounded-full bg-emerald-600 transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button type="button" data-goal-add="${g.id}" class="flex-1 py-1.5 px-2 rounded-xl bg-emerald-600/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white text-xs font-medium transition">
+                + Add Funds
+              </button>
+              <button type="button" data-goal-use="${g.id}" class="py-1.5 px-3 rounded-xl bg-cream dark:bg-neutral-800 text-mutedInk hover:text-ink dark:hover:text-white text-xs font-medium transition">
+                Use
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRecurringPanel(selectedYM) {
+      const container = document.getElementById('recurringListContainer');
+      const netEl = document.getElementById('recurringNetImpact');
+
+      if (recurringTemplates.length === 0) {
+        container.innerHTML = `<p class="text-xs text-mutedInk py-8 text-center">No recurring schedules yet. Check <strong>"Repeat monthly"</strong> when adding rent, salary, or SIPs.</p>`;
+        netEl.textContent = 'Fixed Net: ₹0/mo';
+        return;
+      }
+
+      let activeIn = 0;
+      let activeOut = 0;
+      recurringTemplates.forEach(t => {
+        if (!t.active) return;
+        if (t.type === 'income') activeIn += t.amount;
+        else activeOut += t.amount;
+      });
+      const netMonthly = activeIn - activeOut;
+      netEl.textContent = `Fixed Net: ${netMonthly >= 0 ? '+' : ''}${formatINR(netMonthly)}/mo`;
+
+      container.innerHTML = recurringTemplates.map(tpl => {
+        const startsLater = tpl.startMonth && selectedYM < tpl.startMonth;
+        const loggedThisMonth = entries.some(e => e.recurringId === tpl.id && e.date.startsWith(selectedYM));
+        const badgeText = startsLater
+          ? `Starts ${tpl.startMonth}`
+          : loggedThisMonth
+            ? 'Logged'
+            : `Due ${tpl.dayOfMonth}th`;
+        const badgeClass = startsLater
+          ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200'
+          : loggedThisMonth
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+            : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+
+        return `
+          <div class="p-3 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder flex items-center justify-between gap-2.5 ${!tpl.active ? 'opacity-55' : ''}">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold truncate">${tpl.note || tpl.category}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${badgeClass}">
+                  ${badgeText}
+                </span>
+              </div>
+              <p class="text-[11px] text-mutedInk dark:text-neutral-400 truncate">${tpl.category} • Every ${tpl.dayOfMonth}th</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-xs font-semibold ${tpl.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-ink dark:text-neutral-100'}">
+                ${tpl.type === 'income' ? '+' : '-'}${formatINR(tpl.amount)}
+              </span>
+              <button type="button" data-rec-toggle="${tpl.id}" title="${tpl.active ? 'Pause recurring' : 'Resume recurring'}" class="p-1.5 rounded-lg hover:bg-cream dark:hover:bg-neutral-800 text-mutedInk">
+                <i data-lucide="${tpl.active ? 'pause-circle' : 'play-circle'}" class="w-4 h-4 pointer-events-none"></i>
+              </button>
+              <button type="button" data-rec-delete="${tpl.id}" title="Delete schedule" class="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-mutedInk hover:text-red-600">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCharts(mExpenseList) {
+      const byCat = {};
+      mExpenseList.forEach(e => {
+        byCat[e.category] = (byCat[e.category] || 0) + e.amount;
+      });
+      const labels = Object.keys(byCat);
+      const values = Object.values(byCat);
+
+      const mixCanvas = document.getElementById('expenseMixChart');
+      const noExpenseMsg = document.getElementById('noExpenseMsg');
+
+      if (mixChart) mixChart.destroy();
+      if (labels.length === 0) {
+        mixCanvas.classList.add('hidden');
+        noExpenseMsg.classList.remove('hidden');
+      } else {
+        mixCanvas.classList.remove('hidden');
+        noExpenseMsg.classList.add('hidden');
+        mixChart = new Chart(mixCanvas, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{ data: values, backgroundColor: CHART_COLORS, borderWidth: 0 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+            }
+          }
+        });
+      }
+
+      const [selY, selM] = monthPicker.value.split('-').map(Number);
+      const monthKeys = [];
+      const monthLabels = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(selY, selM - 1 - i, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthKeys.push(ym);
+        monthLabels.push(d.toLocaleString('en-IN', { month: 'short' }));
+      }
+
+      const incomeSeries = monthKeys.map(ym =>
+        entries.filter(e => e.type === 'income' && e.date.startsWith(ym)).reduce((s, e) => s + e.amount, 0)
+      );
+      const expenseSeries = monthKeys.map(ym =>
+        entries.filter(e => e.type === 'expense' && e.date.startsWith(ym)).reduce((s, e) => s + e.amount, 0)
+      );
+
+      if (flowChart) flowChart.destroy();
+      flowChart = new Chart(document.getElementById('cashFlowChart'), {
+        type: 'bar',
+        data: {
+          labels: monthLabels,
+          datasets: [
+            { label: 'Income', data: incomeSeries, backgroundColor: '#2E6F5E', borderRadius: 6 },
+            { label: 'Expense', data: expenseSeries, backgroundColor: '#D97757', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                font: { size: 10 },
+                callback: (v) => '₹' + (v >= 1000 ? (v / 1000) + 'k' : v)
+              },
+              grid: { color: 'rgba(150,150,150,0.1)' }
+            },
+            x: { grid: { display: false }, ticks: { font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    function renderTable() {
+      const selectedYM = monthPicker.value;
+      const currentYM = getCurrentYM();
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const typeFilter = document.getElementById('filterType').value;
+      const subtitleEl = document.getElementById('journalSubtitle');
+
+      if (typeFilter === 'planned') {
+        subtitleEl.textContent = 'Viewing all future-dated planned entries across upcoming months';
+      } else {
+        subtitleEl.textContent = `Showing entries strictly for ${selectedYM}`;
+      }
+
+      const filtered = entries
+        .filter(e => {
+          if (typeFilter === 'planned') return e.date.slice(0, 7) > currentYM;
+          if (!e.date.startsWith(selectedYM)) return false;
+          if (typeFilter === 'all') return true;
+          if (typeFilter === 'card') return e.mode === 'Credit Card' || e.category === 'Credit Card Payment';
+          if (typeFilter === 'emi') return e.category === 'Loan / EMI Payment';
+          return e.type === typeFilter;
+        })
+        .filter(e => !query || e.category.toLowerCase().includes(query) || (e.note && e.note.toLowerCase().includes(query)))
+        .sort((a, b) => (typeFilter === 'planned' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+
+      const tbody = document.getElementById('transactionsBody');
+      const mobileList = document.getElementById('mobileTransactionsList');
+
+      if (filtered.length === 0) {
+        const emptyMsg = typeFilter === 'planned'
+          ? 'No future-dated planned entries found.'
+          : 'No transactions recorded for this month.';
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-xs text-mutedInk">${emptyMsg}</td></tr>`;
+        mobileList.innerHTML = `<div class="py-8 text-center text-xs text-mutedInk bg-alabaster dark:bg-darkBg rounded-xl border border-hairline dark:border-darkBorder">${emptyMsg}</div>`;
+        return;
+      }
+
+      mobileList.innerHTML = filtered.map(e => {
+        const isFuture = e.date.slice(0, 7) > currentYM;
+        return `
+          <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-sm font-semibold text-ink dark:text-neutral-100">${e.category}</span>
+                  ${isFuture ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200">Planned</span>` : ''}
+                  ${e.recurringId ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-terracotta/10 text-terracotta"><i data-lucide="repeat" class="w-2.5 h-2.5"></i></span>` : ''}
+                </div>
+                <p class="text-xs text-mutedInk dark:text-neutral-400 mt-0.5 truncate">${e.note || 'No note'}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm font-bold ${e.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-ink dark:text-neutral-100'}">
+                  ${e.type === 'income' ? '+' : '-'}${formatINR(e.amount)}
+                </div>
+                <span class="inline-block mt-0.5 text-[10px] ${e.mode === 'Credit Card' ? 'px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200 font-medium' : 'text-mutedInk'}">${e.mode}</span>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-hairline/80 dark:border-darkBorder flex items-center justify-between gap-2">
+              <span class="text-[11px] font-medium text-mutedInk">${formatDisplayDate(e.date)}</span>
+              <div class="inline-flex items-center gap-2">
+                <button type="button" data-edit-entry="${e.id}" style="touch-action: manipulation;" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-darkCard border border-hairline dark:border-darkBorder text-ink dark:text-neutral-200 active:bg-terracotta active:text-white transition">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i>
+                  <span class="pointer-events-none">Edit</span>
+                </button>
+                <button type="button" data-delete-entry="${e.id}" style="touch-action: manipulation;" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300 active:bg-red-600 active:text-white transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                  <span class="pointer-events-none">Delete</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      tbody.innerHTML = filtered.map(e => {
+        const isFuture = e.date.slice(0, 7) > currentYM;
+        return `
+        <tr class="hover:bg-alabaster/70 dark:hover:bg-neutral-800/40 transition">
+          <td class="py-3 px-3 whitespace-nowrap">
+            <div class="text-xs font-medium text-ink dark:text-neutral-200">${formatDisplayDate(e.date)}</div>
+            <div class="text-[10px] text-mutedInk">${e.date}</div>
+          </td>
+          <td class="py-3 px-3 font-medium whitespace-nowrap">
+            <div class="flex items-center gap-1.5">
+              <span>${e.category}</span>
+              ${isFuture ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200">Planned</span>` : ''}
+              ${e.recurringId ? `<span title="Recurring entry" class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] bg-terracotta/10 text-terracotta"><i data-lucide="repeat" class="w-2.5 h-2.5"></i></span>` : ''}
+            </div>
+          </td>
+          <td class="py-3 px-3 text-xs text-mutedInk">${e.note || '—'}</td>
+          <td class="py-3 px-3 text-xs whitespace-nowrap">
+            <span class="${e.mode === 'Credit Card' ? 'px-2 py-0.5 rounded-md bg-amber-100/70 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200 font-medium' : 'text-mutedInk'}">${e.mode}</span>
+          </td>
+          <td class="py-3 px-3 text-right font-semibold whitespace-nowrap ${e.type === 'income' ? 'text-emerald-700 dark:text-emerald-400' : 'text-ink dark:text-neutral-100'}">
+            ${e.type === 'income' ? '+' : '-'}${formatINR(e.amount)}
+          </td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="inline-flex items-center justify-end gap-1.5">
+              <button type="button" data-edit-entry="${e.id}" style="touch-action: manipulation;" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cream text-ink hover:bg-terracotta hover:text-white dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-terracotta transition cursor-pointer" title="Edit Entry">
+                <i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i>
+                <span class="pointer-events-none">Edit</span>
+              </button>
+              <button type="button" data-delete-entry="${e.id}" style="touch-action: manipulation;" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-50 text-red-700 hover:bg-red-600 hover:text-white dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-600 transition cursor-pointer" title="Delete Entry">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i>
+                <span class="pointer-events-none">Delete</span>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // Theme Toggle
+    const themeToggle = document.getElementById('themeToggle');
+    if (localStorage.getItem('ledger_theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem('ledger_theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    });
+
+    // Data & AI Dropdown
+    const dataMenuBtn = document.getElementById('dataMenuBtn');
+    const dataMenuDropdown = document.getElementById('dataMenuDropdown');
+    dataMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dataMenuDropdown.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => dataMenuDropdown.classList.add('hidden'));
+
+    // Export CSV
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const headers = ['Date', 'Type', 'Category', 'Mode', 'Amount', 'Recurring', 'Note'];
+      const rows = entries.map(e => [e.date, e.type, `"${e.category}"`, `"${e.mode}"`, e.amount, e.recurringId ? 'Yes' : 'No', `"${(e.note || '').replace(/"/g, '""')}"`]);
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `ledger-backup-${monthPicker.value}.csv`;
+      a.click();
+    });
+
+    // Load Demo Data (With Confirmation Popup)
+    document.getElementById('loadDemoBtn').addEventListener('click', async () => {
+      const confirmed = await askConfirmation({
+        title: 'Load Sample Data?',
+        message: 'This will overwrite your current entries, loans, goals, and card settings with sample demo records.',
+        confirmText: 'Yes, Load Sample Data',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      const sample = getSampleData();
+      entries = sample.entries;
+      recurringTemplates = sample.recurringTemplates;
+      dismissedRecurring = [];
+      goals = sample.goals;
+      debts = sample.debts;
+      cardConfig = sample.cardConfig;
+      await persistState();
+      showToast('Sample data, loans/EMIs, card cycle & goals loaded.', false);
+    });
+
+    // Clear All (With Confirmation Popup)
+    document.getElementById('clearAllBtn').addEventListener('click', async () => {
+      const confirmed = await askConfirmation({
+        title: 'Clear All Entries & Schedules?',
+        message: 'Are you sure you want to delete ALL transactions and recurring schedules? This cannot be undone.',
+        confirmText: 'Yes, Clear Everything',
+        danger: true
+      });
+      if (!confirmed) return;
+
+      entries = [];
+      recurringTemplates = [];
+      dismissedRecurring = [];
+      await persistState();
+      showToast('All entries cleared.', false);
+    });
+
+    // Monthly AI Briefing Modal
+    function openAuditModal() {
+      const selectedYM = monthPicker.value;
+      const currentYM = getCurrentYM();
+      const effectiveCutoffYM = selectedYM > currentYM ? selectedYM : currentYM;
+      const activeEntries = entries.filter(e => e.date.slice(0, 7) <= effectiveCutoffYM);
+
+      const monthEntries = entries.filter(e => e.date.startsWith(selectedYM));
+      const inc = monthEntries.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+      const exp = monthEntries.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0);
+      const net = inc - exp;
+      const rate = inc > 0 ? Math.round((net / inc) * 100) : 0;
+
+      const allIncome = activeEntries.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+      const allCashBankOutflow = activeEntries
+        .filter(e => e.type === 'expense' && (e.mode !== 'Credit Card' || e.category === 'Credit Card Payment'))
+        .reduce((s, e) => s + e.amount, 0);
+      const totalGoalsSaved = goals.reduce((s, g) => s + (Number(g.saved) || 0), 0);
+      const availableCash = (allIncome - allCashBankOutflow) - totalGoalsSaved;
+      const safe = computeSafeToSpend(selectedYM, availableCash);
+
+      const cc = computeCardCycleMetrics();
+      const totalLoanRem = debts.reduce((s, d) => s + (Number(d.remainingBalance) || 0), 0);
+      const totalMonthlyEmi = debts.reduce((s, d) => ((Number(d.remainingBalance) || 0) > 0 ? s + (Number(d.emiAmount) || 0) : s), 0);
+
+      const catTotals = {};
+      monthEntries.filter(e => e.type === 'expense').forEach(e => {
+        catTotals[e.category] = (catTotals[e.category] || 0) + e.amount;
+      });
+      const topCat = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
+
+      document.getElementById('auditContent').innerHTML = `
+        <p><strong>Period:</strong> ${selectedYM}</p>
+        <div class="p-3.5 rounded-xl bg-alabaster dark:bg-darkBg border border-hairline dark:border-darkBorder space-y-1.5 text-xs">
+          <p>• <strong>Total Inflow:</strong> ${formatINR(inc)} | <strong>Outflow:</strong> ${formatINR(exp)} (${rate}% saved)</p>
+          <p>• <strong>Total Debt (Loans + Card):</strong> ${formatINR(totalLoanRem + cc.unpaidCardBalance)} (${formatINR(totalLoanRem)} loans + ${formatINR(cc.unpaidCardBalance)} card)</p>
+          <p>• <strong>Monthly EMI Obligation:</strong> ${formatINR(totalMonthlyEmi)}/mo across ${debts.length} loan(s)</p>
+          <p>• <strong>Safe-to-Spend Daily:</strong> ${formatINR(safe.dailyAllowance)}/day (${safe.daysLeft} days left)</p>
+          <p>• <strong>Goal & Sinking-Fund Reserves:</strong> ${formatINR(totalGoalsSaved)} across ${goals.length} bucket(s)</p>
+          <p>• <strong>Top Expense:</strong> ${topCat ? `${topCat[0]} (${formatINR(topCat[1])})` : 'None'}</p>
+        </div>
+        <p class="text-xs text-mutedInk">Tip: Tap "Copy Summary for Gemini" and paste it here for a debt-payoff snowball/avalanche plan.</p>
+      `;
+      document.getElementById('auditModal').classList.remove('hidden');
+    }
+
+    document.getElementById('auditBtn').addEventListener('click', openAuditModal);
+    document.getElementById('menuAuditBtn').addEventListener('click', openAuditModal);
+    document.getElementById('closeAuditModal').addEventListener('click', () => {
+      document.getElementById('auditModal').classList.add('hidden');
+    });
+
+    document.getElementById('copyAuditBtn').addEventListener('click', () => {
+      const text = document.getElementById('auditContent').innerText;
+      navigator.clipboard.writeText(`Audit my ${monthPicker.value} finances and recommend a debt & EMI payoff strategy:\n${text}`);
+      showToast('Monthly summary copied! Paste it into Gemini for advice.', false);
+    });
+
+    // Boot
+    populateCategories('expense');
+    loadLocalState();
+    applyRecurringForMonth(monthPicker.value, false);
+    renderAll();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
